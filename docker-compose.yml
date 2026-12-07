@@ -1,0 +1,20 @@
+
+services:
+  postgres:
+    image: postgres:17
+    container_name: splitgraph-db
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_USER: splitgraph
+      POSTGRES_PASSWORD: splitgraph_dev
+      POSTGRES_DB: splitgraph
+
+    ports:
+      - "5432:5432"
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+volumes:
+  postgres_data:
