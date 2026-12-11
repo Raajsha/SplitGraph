@@ -7,9 +7,13 @@ const createError = (message, statusCode) => {
   return error;
 };
 
-export const calculateGroupBalances = async (groupId, userId) => {
-  // First, verify that the requesting user belongs to this group
-  const membership = await pool.query(
+export const calculateGroupBalances = async (
+  groupId,
+  userId,
+  queryable = pool
+) => {
+  // Verify that the requesting user belongs to this group.
+  const membership = await queryable.query(
     `SELECT 1
      FROM group_members
      WHERE group_id = $1 AND user_id = $2`,
@@ -20,20 +24,17 @@ export const calculateGroupBalances = async (groupId, userId) => {
     throw createError("Group not found", 404);
   }
 
-  /*
-    Calculate:
-    1. Total amount each member paid.
-    2. Total amount each member owes.
-    3. Net balance = paid - owed.
-
-    Balances are calculated separately for each currency.
-  */
-
-  const result = await pool.query(
+  const result = await queryable.query(
     `
     WITH group_currencies AS (
-      SELECT DISTINCT currency
+      SELECT currency
       FROM expenses
+      WHERE group_id = $1
+
+      UNION
+
+      SELECT currency
+      FROM settlements
       WHERE group_id = $1
     ),
 
@@ -57,6 +58,26 @@ export const calculateGroupBalances = async (groupId, userId) => {
         ON e.id = es.expense_id
       WHERE e.group_id = $1
       GROUP BY es.user_id, e.currency
+    ),
+
+    settlements_sent AS (
+      SELECT
+        from_user_id AS user_id,
+        currency,
+        SUM(amount_minor) AS total_sent_minor
+      FROM settlements
+      WHERE group_id = $1
+      GROUP BY from_user_id, currency
+    ),
+
+    settlements_received AS (
+      SELECT
+        to_user_id AS user_id,
+        currency,
+        SUM(amount_minor) AS total_received_minor
+      FROM settlements
+      WHERE group_id = $1
+      GROUP BY to_user_id, currency
     )
 
     SELECT
@@ -71,9 +92,17 @@ export const calculateGroupBalances = async (groupId, userId) => {
       COALESCE(ot.total_owed_minor, 0)::text
         AS total_owed_minor,
 
+      COALESCE(ss.total_sent_minor, 0)::text
+        AS total_settlements_sent_minor,
+
+      COALESCE(sr.total_received_minor, 0)::text
+        AS total_settlements_received_minor,
+
       (
         COALESCE(pt.total_paid_minor, 0)
         - COALESCE(ot.total_owed_minor, 0)
+        + COALESCE(ss.total_sent_minor, 0)
+        - COALESCE(sr.total_received_minor, 0)
       )::text AS net_balance_minor
 
     FROM group_members gm
@@ -91,6 +120,14 @@ export const calculateGroupBalances = async (groupId, userId) => {
       ON ot.user_id = gm.user_id
       AND ot.currency = gc.currency
 
+    LEFT JOIN settlements_sent ss
+      ON ss.user_id = gm.user_id
+      AND ss.currency = gc.currency
+
+    LEFT JOIN settlements_received sr
+      ON sr.user_id = gm.user_id
+      AND sr.currency = gc.currency
+
     WHERE gm.group_id = $1
 
     ORDER BY gc.currency, u.name;
@@ -100,12 +137,11 @@ export const calculateGroupBalances = async (groupId, userId) => {
 
   const balances = result.rows;
 
-  // Verify that balances add up to zero for each currency
+  // Verify that balances total zero independently per currency.
   const currencyTotals = new Map();
 
   for (const balance of balances) {
     const currency = balance.currency;
-
     const currentTotal = currencyTotals.get(currency) || 0n;
 
     currencyTotals.set(
