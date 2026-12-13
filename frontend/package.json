@@ -10,14 +10,17 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@tanstack/react-query": "^5.107.1",
+    "@fontsource/inter": "^5.3.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "@tanstack/react-query": "^5.108.7",
     "@xyflow/react": "^12.12.1",
-    "axios": "^1.21.1",
-    "lucide-react": "^1.73.0",
+    "axios": "^1.22.0",
+    "lucide-react": "^1.90.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
-    "react-router-dom": "^7.18.5",
+    "react-router-dom": "^7.18.7",
     "socket.io-client": "^4.8.4",
+    "tailwindcss": "^4.3.5",
     "zod": "^4.6.7"
   },
   "devDependencies": {
