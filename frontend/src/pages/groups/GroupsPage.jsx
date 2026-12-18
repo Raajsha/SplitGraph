@@ -84,7 +84,7 @@ function GroupsPage() {
       baseCurrency: formData.baseCurrency,
     });
   };
-
+  console.log("Groups returned by API:", groups);
   return (
     <div className="max-w-6xl mx-auto space-y-7">
 
