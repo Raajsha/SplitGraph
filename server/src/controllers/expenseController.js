@@ -5,6 +5,8 @@ import {
   createExpense as createExpenseService,
   getGroupExpenses,
   getExpenseDetails,
+  updateExpense as updateExpenseService,
+  deleteExpense as deleteExpenseService,
 } from "../services/expenseService.js";
 
 const uuidSchema = z.string().uuid();
@@ -48,6 +50,36 @@ const createExpenseSchema = z.discriminatedUnion("splitType", [
   equalSplitSchema,
   unequalSplitSchema,
 ]);
+
+const patchExpenseSchema = z.object({
+  description: z.string().trim().min(2).max(255).optional(),
+
+  amountMinor: amountSchema.optional(),
+
+  currency: currencySchema.optional(),
+
+  paidBy: uuidSchema.optional(),
+
+  // Supplying participantIds means equal splitting.
+  participantIds: z.array(uuidSchema).min(1).max(100).optional(),
+
+  // Supplying splits means custom splitting.
+  splits: z.array(
+    z.object({
+      userId: uuidSchema,
+      amountMinor: amountSchema,
+    })
+  ).min(1).max(100).optional(),
+})
+.strict()
+.refine(
+  (data) => Object.keys(data).length > 0,
+  { message: "At least one field must be provided." }
+)
+.refine(
+  (data) => !(data.participantIds && data.splits),
+  { message: "Provide either participantIds or splits, not both." }
+);
 
 
 // POST /api/groups/:groupId/expenses
@@ -139,6 +171,82 @@ export const getExpense = async (req, res, next) => {
     return res.status(200).json({
       success: true,
       data: expense,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+
+
+// PATCH /api/groups/:groupId/expenses/:expenseId
+export const updateExpense = async (req, res, next) => {
+  try {
+    const groupValidation = uuidSchema.safeParse(req.params.groupId);
+    const expenseValidation = uuidSchema.safeParse(req.params.expenseId);
+
+    if (!groupValidation.success || !expenseValidation.success) {
+      throw createError("Invalid group or expense ID.", 400);
+    }
+
+    const bodyValidation = patchExpenseSchema.safeParse(req.body);
+
+    if (!bodyValidation.success) {
+      throw createError(
+        bodyValidation.error.issues[0].message,
+        400
+      );
+    }
+
+    const expense = await updateExpenseService(
+      groupValidation.data,
+      expenseValidation.data,
+      req.user.id,
+      bodyValidation.data
+    );
+
+    res.status(200).json({
+      success: true,
+      message: "Expense updated successfully.",
+      data: expense,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+
+// DELETE /api/groups/:groupId/expenses/:expenseId
+export const deleteExpense = async (req, res, next) => {
+  try {
+    const groupValidation = uuidSchema.safeParse(
+      req.params.groupId
+    );
+
+    const expenseValidation = uuidSchema.safeParse(
+      req.params.expenseId
+    );
+
+    if (
+      !groupValidation.success ||
+      !expenseValidation.success
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid group ID or expense ID",
+      });
+    }
+
+    const result = await deleteExpenseService(
+      groupValidation.data,
+      expenseValidation.data,
+      req.user.id
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: "Expense deleted successfully",
+      data: result,
     });
   } catch (error) {
     next(error);

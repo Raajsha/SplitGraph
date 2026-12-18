@@ -245,3 +245,251 @@ export const getExpenseDetails = async (
     splits: splitsResult.rows,
   };
 };
+
+
+export const updateExpense = async (
+  groupId,
+  expenseId,
+  userId,
+  changes
+) => {
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+
+    // Confirm that the requester belongs to this group.
+    const membershipResult = await client.query(
+      `SELECT 1
+       FROM group_members
+       WHERE group_id = $1 AND user_id = $2
+       FOR SHARE`,
+      [groupId, userId]
+    );
+
+    if (membershipResult.rowCount === 0) {
+      throw createError("You are not a member of this group.", 403);
+    }
+
+    // Retrieve and lock the expense.
+    const expenseResult = await client.query(
+      `SELECT
+         id,
+         description,
+         amount_minor,
+         currency,
+         paid_by
+       FROM expenses
+       WHERE id = $1 AND group_id = $2
+       FOR UPDATE`,
+      [expenseId, groupId]
+    );
+
+    if (expenseResult.rowCount === 0) {
+      throw createError("Expense not found.", 404);
+    }
+
+    const existingExpense = expenseResult.rows[0];
+
+    // Retrieve the existing splits.
+    const existingSplitsResult = await client.query(
+      `SELECT user_id, amount_minor
+       FROM expense_splits
+       WHERE expense_id = $1
+       ORDER BY user_id`,
+      [expenseId]
+    );
+
+    const existingSplits = existingSplitsResult.rows.map((split) => ({
+      userId: split.user_id,
+      amountMinor: Number(split.amount_minor),
+    }));
+
+    // Retain existing values unless the request supplies replacements.
+    const description =
+      changes.description ?? existingExpense.description;
+
+    const amountMinor =
+      changes.amountMinor ?? Number(existingExpense.amount_minor);
+
+    const currency =
+      changes.currency ?? existingExpense.currency;
+
+    const paidBy =
+      changes.paidBy ?? existingExpense.paid_by;
+
+    let updatedSplits = existingSplits;
+
+    // Recalculate equal splits when participantIds are supplied.
+    if (changes.participantIds) {
+      updatedSplits = calculateEqualSplits(
+        amountMinor,
+        changes.participantIds
+      );
+    }
+
+    // Replace splits when custom splits are supplied.
+    else if (changes.splits) {
+      updatedSplits = changes.splits;
+    }
+
+    // Validate that no participant appears more than once.
+    const participantIds = updatedSplits.map(
+      (split) => split.userId
+    );
+
+    if (new Set(participantIds).size !== participantIds.length) {
+      throw createError("Duplicate participants are not allowed.", 400);
+    }
+
+    // Ensure all shares add up to the expense total.
+    const splitTotal = updatedSplits.reduce(
+      (total, split) => total + BigInt(split.amountMinor),
+      0n
+    );
+
+    if (splitTotal !== BigInt(amountMinor)) {
+      throw createError(
+        "The split amounts must add up to the expense total. Provide updated split details.",
+        400
+      );
+    }
+
+    // Verify the payer and all participants belong to the group.
+    const requiredUserIds = [...new Set([paidBy, ...participantIds])];
+
+    const membersResult = await client.query(
+      `SELECT user_id
+       FROM group_members
+       WHERE group_id = $1
+       AND user_id = ANY($2::uuid[])
+       FOR SHARE`,
+      [groupId, requiredUserIds]
+    );
+
+    if (membersResult.rowCount !== requiredUserIds.length) {
+      throw createError(
+        "The payer and all participants must belong to this group.",
+        400
+      );
+    }
+
+    // Update the expense.
+    await client.query(
+      `UPDATE expenses
+       SET description = $1,
+           amount_minor = $2,
+           currency = $3,
+           paid_by = $4
+       WHERE id = $5 AND group_id = $6`,
+      [
+        description,
+        amountMinor,
+        currency.toUpperCase(),
+        paidBy,
+        expenseId,
+        groupId,
+      ]
+    );
+
+    // Replace the old splits with the updated splits.
+    await client.query(
+      `DELETE FROM expense_splits
+       WHERE expense_id = $1`,
+      [expenseId]
+    );
+
+    for (const split of updatedSplits) {
+      await client.query(
+        `INSERT INTO expense_splits
+         (expense_id, user_id, amount_minor)
+         VALUES ($1, $2, $3)`,
+        [expenseId, split.userId, split.amountMinor]
+      );
+    }
+
+    await client.query("COMMIT");
+
+    return {
+      id: expenseId,
+      description,
+      amount_minor: amountMinor,
+      currency: currency.toUpperCase(),
+      paid_by: paidBy,
+      splits: updatedSplits,
+    };
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+};
+
+// Delete an expense and its splits.
+export const deleteExpense = async (
+  groupId,
+  expenseId,
+  userId
+) => {
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+
+    // Verify group membership.
+    const membership = await client.query(
+      `SELECT 1
+       FROM group_members
+       WHERE group_id = $1
+         AND user_id = $2
+       FOR SHARE`,
+      [groupId, userId]
+    );
+
+    if (membership.rows.length === 0) {
+      throw createError("Group not found", 404);
+    }
+
+    // Verify expense ownership by group.
+    const expenseResult = await client.query(
+      `SELECT id
+       FROM expenses
+       WHERE id = $1
+         AND group_id = $2
+       FOR UPDATE`,
+      [expenseId, groupId]
+    );
+
+    if (expenseResult.rows.length === 0) {
+      throw createError("Expense not found", 404);
+    }
+
+    // Delete splits first.
+    await client.query(
+      `DELETE FROM expense_splits
+       WHERE expense_id = $1`,
+      [expenseId]
+    );
+
+    // Delete the expense.
+    await client.query(
+      `DELETE FROM expenses
+       WHERE id = $1
+         AND group_id = $2`,
+      [expenseId, groupId]
+    );
+
+    await client.query("COMMIT");
+
+    return {
+      id: expenseId,
+      deleted: true,
+    };
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+};
