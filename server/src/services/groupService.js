@@ -1,8 +1,17 @@
 
 import pool from "../config/db.js";
 
-// Create a group and automatically make its creator an admin
-export const createGroup = async ({ name, description, baseCurrency }, userId) => {
+const createError = (message, statusCode) => {
+  const error = new Error(message);
+  error.statusCode = statusCode;
+  return error;
+};
+
+// Create a group and automatically make its creator an admin.
+export const createGroup = async (
+  { name, description, baseCurrency },
+  userId
+) => {
   const client = await pool.connect();
 
   try {
@@ -39,8 +48,7 @@ export const createGroup = async ({ name, description, baseCurrency }, userId) =
   }
 };
 
-
-// Get all groups belonging to a user
+// Get all groups belonging to a user.
 export const getUserGroups = async (userId) => {
   const result = await pool.query(
     `SELECT
@@ -62,10 +70,8 @@ export const getUserGroups = async (userId) => {
   return result.rows;
 };
 
-
-// Get details of a group, including its members
+// Get details of a group, including its members.
 export const getGroupDetails = async (groupId, userId) => {
-  // Verify that the requesting user belongs to this group
   const groupResult = await pool.query(
     `SELECT
        g.id,
@@ -83,9 +89,7 @@ export const getGroupDetails = async (groupId, userId) => {
   );
 
   if (groupResult.rows.length === 0) {
-    const error = new Error("Group not found");
-    error.statusCode = 404;
-    throw error;
+    throw createError("Group not found", 404);
   }
 
   const membersResult = await pool.query(
@@ -108,12 +112,145 @@ export const getGroupDetails = async (groupId, userId) => {
   };
 };
 
+// Get the net balance of every member, separately for each currency.
+export const getGroupBalances = async (groupId, userId) => {
+  // Verify that the requesting user belongs to this group.
+  const membershipResult = await pool.query(
+    `SELECT g.base_currency
+     FROM groups g
+     INNER JOIN group_members gm
+       ON gm.group_id = g.id
+     WHERE g.id = $1 AND gm.user_id = $2`,
+    [groupId, userId]
+  );
 
-// Add an existing user to a group
-export const addGroupMember = async (groupId, email, requestingUserId) => {
+  if (membershipResult.rows.length === 0) {
+    throw createError("Group not found", 404);
+  }
+
+  const baseCurrency = membershipResult.rows[0].base_currency;
+
+  const result = await pool.query(
+    `WITH currencies AS (
+       SELECT currency
+       FROM expenses
+       WHERE group_id = $1
+
+       UNION
+
+       SELECT currency
+       FROM settlements
+       WHERE group_id = $1
+
+       UNION
+
+       SELECT $2::CHAR(3)
+       WHERE NOT EXISTS (
+         SELECT 1
+         FROM expenses
+         WHERE group_id = $1
+
+         UNION ALL
+
+         SELECT 1
+         FROM settlements
+         WHERE group_id = $1
+       )
+     ),
+
+     paid AS (
+       SELECT
+         paid_by AS user_id,
+         currency,
+         SUM(amount_minor)::BIGINT AS amount_minor
+       FROM expenses
+       WHERE group_id = $1
+       GROUP BY paid_by, currency
+     ),
+
+     owed AS (
+       SELECT
+         es.user_id,
+         e.currency,
+         SUM(es.amount_minor)::BIGINT AS amount_minor
+       FROM expense_splits es
+       INNER JOIN expenses e
+         ON e.id = es.expense_id
+       WHERE e.group_id = $1
+       GROUP BY es.user_id, e.currency
+     ),
+
+     sent AS (
+       SELECT
+         from_user_id AS user_id,
+         currency,
+         SUM(amount_minor)::BIGINT AS amount_minor
+       FROM settlements
+       WHERE group_id = $1
+       GROUP BY from_user_id, currency
+     ),
+
+     received AS (
+       SELECT
+         to_user_id AS user_id,
+         currency,
+         SUM(amount_minor)::BIGINT AS amount_minor
+       FROM settlements
+       WHERE group_id = $1
+       GROUP BY to_user_id, currency
+     )
+
+     SELECT
+       gm.user_id,
+       u.name,
+       c.currency,
+       (
+         COALESCE(p.amount_minor, 0)
+         - COALESCE(o.amount_minor, 0)
+         + COALESCE(s.amount_minor, 0)
+         - COALESCE(r.amount_minor, 0)
+       )::TEXT AS net_balance_minor
+
+     FROM group_members gm
+
+     INNER JOIN users u
+       ON u.id = gm.user_id
+
+     CROSS JOIN currencies c
+
+     LEFT JOIN paid p
+       ON p.user_id = gm.user_id
+       AND p.currency = c.currency
+
+     LEFT JOIN owed o
+       ON o.user_id = gm.user_id
+       AND o.currency = c.currency
+
+     LEFT JOIN sent s
+       ON s.user_id = gm.user_id
+       AND s.currency = c.currency
+
+     LEFT JOIN received r
+       ON r.user_id = gm.user_id
+       AND r.currency = c.currency
+
+     WHERE gm.group_id = $1
+
+     ORDER BY u.name ASC, c.currency ASC`,
+    [groupId, baseCurrency]
+  );
+
+  return result.rows;
+};
+
+// Add an existing user to a group.
+export const addGroupMember = async (
+  groupId,
+  email,
+  requestingUserId
+) => {
   const normalizedEmail = email.trim().toLowerCase();
 
-  // Only an admin can add members
   const adminResult = await pool.query(
     `SELECT role
      FROM group_members
@@ -121,13 +258,13 @@ export const addGroupMember = async (groupId, email, requestingUserId) => {
     [groupId, requestingUserId]
   );
 
-  if (adminResult.rows.length === 0 || adminResult.rows[0].role !== "admin") {
-    const error = new Error("Only group admins can add members");
-    error.statusCode = 403;
-    throw error;
+  if (
+    adminResult.rows.length === 0 ||
+    adminResult.rows[0].role !== "admin"
+  ) {
+    throw createError("Only group admins can add members", 403);
   }
 
-  // Find the user being added
   const userResult = await pool.query(
     `SELECT id, name, email
      FROM users
@@ -136,9 +273,10 @@ export const addGroupMember = async (groupId, email, requestingUserId) => {
   );
 
   if (userResult.rows.length === 0) {
-    const error = new Error("No registered user found with this email");
-    error.statusCode = 404;
-    throw error;
+    throw createError(
+      "No registered user found with this email",
+      404
+    );
   }
 
   const newUser = userResult.rows[0];
@@ -151,9 +289,10 @@ export const addGroupMember = async (groupId, email, requestingUserId) => {
     );
   } catch (error) {
     if (error.code === "23505") {
-      const duplicateError = new Error("This user is already a group member");
-      duplicateError.statusCode = 409;
-      throw duplicateError;
+      throw createError(
+        "This user is already a group member",
+        409
+      );
     }
 
     throw error;
@@ -162,14 +301,12 @@ export const addGroupMember = async (groupId, email, requestingUserId) => {
   return newUser;
 };
 
-
-// Remove a member from a group
+// Remove a member from a group.
 export const removeGroupMember = async (
   groupId,
   targetUserId,
   requestingUserId
 ) => {
-  // Only an admin can remove members
   const adminResult = await pool.query(
     `SELECT role
      FROM group_members
@@ -177,20 +314,24 @@ export const removeGroupMember = async (
     [groupId, requestingUserId]
   );
 
-  if (adminResult.rows.length === 0 || adminResult.rows[0].role !== "admin") {
-    const error = new Error("Only group admins can remove members");
-    error.statusCode = 403;
-    throw error;
+  if (
+    adminResult.rows.length === 0 ||
+    adminResult.rows[0].role !== "admin"
+  ) {
+    throw createError(
+      "Only group admins can remove members",
+      403
+    );
   }
 
   if (targetUserId === requestingUserId) {
-    const error = new Error("An admin cannot remove themselves");
-    error.statusCode = 400;
-    throw error;
+    throw createError(
+      "An admin cannot remove themselves",
+      400
+    );
   }
 
-  // Preserve financial history: members with existing financial
-  // records cannot be removed in this initial implementation.
+  // Preserve financial history.
   const financialRecords = await pool.query(
     `SELECT
        EXISTS (
@@ -210,11 +351,10 @@ export const removeGroupMember = async (
   );
 
   if (financialRecords.rows[0].has_records) {
-    const error = new Error(
-      "This member has financial history and cannot be removed yet"
+    throw createError(
+      "This member has financial history and cannot be removed yet",
+      409
     );
-    error.statusCode = 409;
-    throw error;
   }
 
   const result = await pool.query(
@@ -225,9 +365,7 @@ export const removeGroupMember = async (
   );
 
   if (result.rowCount === 0) {
-    const error = new Error("Group member not found");
-    error.statusCode = 404;
-    throw error;
+    throw createError("Group member not found", 404);
   }
 
   return { userId: targetUserId };

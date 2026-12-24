@@ -5,25 +5,22 @@ import {
   createGroup as createGroupService,
   getUserGroups,
   getGroupDetails,
+  getGroupBalances,
   addGroupMember,
   removeGroupMember,
 } from "../services/groupService.js";
 
-// Validate group IDs
 const uuidSchema = z.string().uuid();
 
-// Validate group creation data
 const createGroupSchema = z.object({
   name: z.string().trim().min(2).max(100),
   description: z.string().trim().max(1000).optional(),
   baseCurrency: z.string().regex(/^[A-Za-z]{3}$/).default("INR"),
 });
 
-// Validate member addition data
 const addMemberSchema = z.object({
   email: z.string().trim().email().max(255),
 });
-
 
 // POST /api/groups
 export const createGroup = async (req, res, next) => {
@@ -53,7 +50,6 @@ export const createGroup = async (req, res, next) => {
   }
 };
 
-
 // GET /api/groups
 export const getGroups = async (req, res, next) => {
   try {
@@ -68,7 +64,6 @@ export const getGroups = async (req, res, next) => {
     next(error);
   }
 };
-
 
 // GET /api/groups/:groupId
 export const getGroup = async (req, res, next) => {
@@ -96,6 +91,32 @@ export const getGroup = async (req, res, next) => {
   }
 };
 
+// GET /api/groups/:groupId/balances
+export const getBalances = async (req, res, next) => {
+  try {
+    const validation = uuidSchema.safeParse(req.params.groupId);
+
+    if (!validation.success) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid group ID",
+      });
+    }
+
+    const balances = await getGroupBalances(
+      validation.data,
+      req.user.id
+    );
+
+    return res.status(200).json({
+      success: true,
+      count: balances.length,
+      data: balances,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
 
 // POST /api/groups/:groupId/members
 export const addMember = async (req, res, next) => {
@@ -125,7 +146,6 @@ export const addMember = async (req, res, next) => {
     next(error);
   }
 };
-
 
 // DELETE /api/groups/:groupId/members/:userId
 export const removeMember = async (req, res, next) => {
