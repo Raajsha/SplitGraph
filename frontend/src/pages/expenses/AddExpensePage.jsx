@@ -524,7 +524,7 @@ function AddExpensePage() {
                         type="checkbox"
                         checked={selected}
                         onChange={() => toggleParticipant(memberId)}
-                        className="h-4 w-4 accent-[var(--color-accent)]"
+                        className="h-4 w-4 accent-accent"
                       />
 
                       <div className="flex-1 min-w-0">
