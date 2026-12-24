@@ -74,6 +74,18 @@ export const createExpense = async (
 
   try {
     await client.query("BEGIN");
+    // Prevent expense changes while a settlement is being validated.
+    const groupLock = await client.query(
+      `SELECT id
+      FROM groups
+      WHERE id = $1
+      FOR UPDATE`,
+      [groupId]
+    );
+
+    if (groupLock.rows.length === 0) {
+      throw createError("Group not found", 404);
+    }
 
     // Verify that the payer and all participants belong to this group
     const requiredUserIds = [...new Set([paidBy, ...participantIds])];
@@ -257,6 +269,18 @@ export const updateExpense = async (
 
   try {
     await client.query("BEGIN");
+    
+    const groupLock = await client.query(
+      `SELECT id
+      FROM groups
+      WHERE id = $1
+      FOR UPDATE`,
+      [groupId]
+    );
+
+    if (groupLock.rows.length === 0) {
+      throw createError("Group not found", 404);
+    }
 
     // Confirm that the requester belongs to this group.
     const membershipResult = await client.query(
@@ -436,6 +460,18 @@ export const deleteExpense = async (
 
   try {
     await client.query("BEGIN");
+    
+    const groupLock = await client.query(
+      `SELECT id
+      FROM groups
+      WHERE id = $1
+      FOR UPDATE`,
+      [groupId]
+    );
+
+    if (groupLock.rows.length === 0) {
+      throw createError("Group not found", 404);
+    }
 
     // Verify group membership.
     const membership = await client.query(

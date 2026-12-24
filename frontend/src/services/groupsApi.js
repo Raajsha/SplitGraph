@@ -48,3 +48,31 @@ export const getGroupExpenses = async (groupId) => {
 
   return response.data.data;
 };
+
+export const getSettlementPlan = async (groupId) => {
+  const response = await api.get(
+    `/groups/${groupId}/settlements/plan`
+  );
+
+  return response.data.data;
+};
+
+export const getGroupSettlements = async (groupId) => {
+  const response = await api.get(
+    `/groups/${groupId}/settlements`
+  );
+
+  return response.data.data;
+};
+
+export const createGroupSettlement = async (
+  groupId,
+  settlementData
+) => {
+  const response = await api.post(
+    `/groups/${groupId}/settlements`,
+    settlementData
+  );
+
+  return response.data.data;
+};

@@ -24,6 +24,7 @@ import {
 } from "../../services/groupsApi.js";
 
 import { useAuth } from "../../context/AuthContext.jsx";
+import GroupSettlements from "./GroupSettlements.jsx";
 
 import Card from "../../components/ui/Card";
 import Button from "../../components/ui/Button";
@@ -226,7 +227,6 @@ function GroupDetailsPage() {
       {/* Members */}
       <Card
         title="Group members"
-        description="People participating in this group."
         action={
           isAdmin ? (
             <Button
@@ -358,7 +358,6 @@ function GroupDetailsPage() {
       {/* Balances */}
       <Card
         title="Member balances"
-        description="Net financial position of each member."
       >
         {balancesQuery.isLoading ? (
           <p className="text-sm text-text-secondary">
@@ -431,10 +430,16 @@ function GroupDetailsPage() {
         )}
       </Card>
 
+      {/* Settlements */}
+      <GroupSettlements
+        groupId={groupId}
+        members={members}
+        balances={balances}
+      />
+      
       {/* Expense history */}
       <Card
         title="Expense history"
-        description="Expenses recorded in this group."
       >
         {expensesQuery.isLoading ? (
           <p className="text-sm text-text-secondary">
