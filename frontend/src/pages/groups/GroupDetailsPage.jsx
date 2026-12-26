@@ -1,30 +1,15 @@
 
 import { useState } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
-import {
-  useQuery,
-  useMutation,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 
-import {
-  ArrowLeft,
-  Plus,
-  Users,
-  ReceiptText,
-  Trash2,
-} from "lucide-react";
+import { ArrowLeft, Plus, Users, ReceiptText, Trash2 } from "lucide-react";
 
-import {
-  getGroupDetails,
-  getGroupBalances,
-  getGroupExpenses,
-  addGroupMember,
-  removeGroupMember,
-} from "../../services/groupsApi.js";
+import { getGroupDetails, getGroupBalances, getGroupExpenses, addGroupMember, removeGroupMember } from "../../services/groupsApi.js";
 
 import { useAuth } from "../../context/AuthContext.jsx";
 import GroupSettlements from "./GroupSettlements.jsx";
+import { useGroupSocket } from "../../hooks/useGroupSocket.js";
 
 import Card from "../../components/ui/Card";
 import Button from "../../components/ui/Button";
@@ -43,6 +28,7 @@ function formatCurrency(amountMinor, currency) {
 
 function GroupDetailsPage() {
   const { groupId } = useParams();
+  useGroupSocket(groupId);
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const navigate = useNavigate();

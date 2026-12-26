@@ -9,6 +9,8 @@ import {
   deleteExpense as deleteExpenseService,
 } from "../services/expenseService.js";
 
+import { emitGroupUpdate } from "../sockets/socket.js";
+
 const uuidSchema = z.string().uuid();
 
 const amountSchema = z.number()
@@ -110,6 +112,12 @@ export const createExpense = async (req, res, next) => {
       bodyValidation.data
     );
 
+    emitGroupUpdate(groupValidation.data, {
+      type: "expense.created",
+      expenseId: expense.id,
+      actorId: req.user.id,
+    });
+
     return res.status(201).json({
       success: true,
       message: "Expense created successfully",
@@ -204,6 +212,11 @@ export const updateExpense = async (req, res, next) => {
       req.user.id,
       bodyValidation.data
     );
+    emitGroupUpdate(groupValidation.data, {
+      type: "expense.updated",
+      expenseId: expense.id,
+      actorId: req.user.id,
+    });
 
     res.status(200).json({
       success: true,
@@ -242,6 +255,12 @@ export const deleteExpense = async (req, res, next) => {
       expenseValidation.data,
       req.user.id
     );
+
+    emitGroupUpdate(groupValidation.data, {
+      type: "expense.deleted",
+      expenseId: result.id,
+      actorId: req.user.id,
+    });
 
     return res.status(200).json({
       success: true,

@@ -6,6 +6,8 @@ import {
   createSettlement as createSettlementService,
 } from "../services/settlementService.js";
 
+import { emitGroupUpdate } from "../sockets/socket.js";
+
 const uuidSchema = z.string().uuid();
 
 const createSettlementSchema = z.object({
@@ -116,6 +118,12 @@ export const createSettlementController = async (
       req.user.id,
       bodyValidation.data
     );
+
+    emitGroupUpdate(groupValidation.data, {
+      type: "settlement.created",
+      settlementId: settlement.id,
+      actorId: req.user.id,
+    });
 
     return res.status(201).json({
       success: true,

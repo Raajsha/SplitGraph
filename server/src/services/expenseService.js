@@ -426,9 +426,9 @@ export const updateExpense = async (
     for (const split of updatedSplits) {
       await client.query(
         `INSERT INTO expense_splits
-         (expense_id, user_id, amount_minor)
-         VALUES ($1, $2, $3)`,
-        [expenseId, split.userId, split.amountMinor]
+        (expense_id, group_id, user_id, amount_minor)
+        VALUES ($1, $2, $3, $4)`,
+        [ expenseId, groupId, split.userId, split.amountMinor ]
       );
     }
 
