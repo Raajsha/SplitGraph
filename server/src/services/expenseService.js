@@ -88,13 +88,14 @@ export const createExpense = async (
     }
 
     // Verify that the payer and all participants belong to this group
-    const requiredUserIds = [...new Set([paidBy, ...participantIds])];
+    const requiredUserIds = [ ...new Set([userId, paidBy, ...participantIds]),];
 
     const membersResult = await client.query(
       `SELECT user_id
        FROM group_members
        WHERE group_id = $1
          AND user_id = ANY($2::uuid[])
+         AND left_at IS NULL
        FOR SHARE`,
       [groupId, requiredUserIds]
     );
@@ -170,7 +171,7 @@ export const getGroupExpenses = async (groupId, userId) => {
   const membership = await pool.query(
     `SELECT 1
      FROM group_members
-     WHERE group_id = $1 AND user_id = $2`,
+     WHERE group_id = $1 AND user_id = $2 AND left_at IS NULL`,
     [groupId, userId]
   );
 
@@ -211,7 +212,7 @@ export const getExpenseDetails = async (
   const membership = await pool.query(
     `SELECT 1
      FROM group_members
-     WHERE group_id = $1 AND user_id = $2`,
+     WHERE group_id = $1 AND user_id = $2 AND left_at IS NULL`,
     [groupId, userId]
   );
 
@@ -286,7 +287,7 @@ export const updateExpense = async (
     const membershipResult = await client.query(
       `SELECT 1
        FROM group_members
-       WHERE group_id = $1 AND user_id = $2
+       WHERE group_id = $1 AND user_id = $2 AND left_at IS NULL
        FOR SHARE`,
       [groupId, userId]
     );
@@ -386,7 +387,8 @@ export const updateExpense = async (
       `SELECT user_id
        FROM group_members
        WHERE group_id = $1
-       AND user_id = ANY($2::uuid[])
+       AND user_id = ANY($2::uuid[]) 
+       AND left_at IS NULL
        FOR SHARE`,
       [groupId, requiredUserIds]
     );
@@ -479,6 +481,7 @@ export const deleteExpense = async (
        FROM group_members
        WHERE group_id = $1
          AND user_id = $2
+         AND left_at IS NULL
        FOR SHARE`,
       [groupId, userId]
     );

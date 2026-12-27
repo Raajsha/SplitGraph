@@ -12,7 +12,6 @@ export const initializeSocket = (httpServer) => {
     },
   });
 
-  // Authenticate every socket connection.
   io.use((socket, next) => {
     const token = socket.handshake.auth?.token;
 
@@ -21,11 +20,7 @@ export const initializeSocket = (httpServer) => {
     }
 
     try {
-      const decoded = jwt.verify(
-        token,
-        process.env.JWT_SECRET
-      );
-
+      const decoded = jwt.verify(token, process.env.JWT_SECRET);
       socket.data.userId = decoded.sub;
       next();
     } catch {
@@ -36,7 +31,6 @@ export const initializeSocket = (httpServer) => {
   io.on("connection", (socket) => {
     console.log(`Socket connected: ${socket.data.userId}`);
 
-    // A user can join a group only if they are a member.
     socket.on("group:join", async (groupId, acknowledge) => {
       try {
         if (typeof groupId !== "string") {
@@ -51,20 +45,20 @@ export const initializeSocket = (httpServer) => {
           `SELECT 1
            FROM group_members
            WHERE group_id = $1
-             AND user_id = $2`,
+             AND user_id = $2
+             AND left_at IS NULL`,
           [groupId, socket.data.userId]
         );
 
-        if (membership.rows.length === 0) {
+        if (membership.rowCount === 0) {
           acknowledge?.({
             success: false,
-            message: "You are not a member of this group",
+            message: "You are not an active member of this group",
           });
           return;
         }
 
         socket.join(`group:${groupId}`);
-
         acknowledge?.({ success: true });
       } catch (error) {
         console.error("Socket group join error:", error);
@@ -90,7 +84,6 @@ export const initializeSocket = (httpServer) => {
   return io;
 };
 
-// Notify everyone currently connected to a group.
 export const emitGroupUpdate = (groupId, details = {}) => {
   if (!io) return;
 
@@ -99,4 +92,33 @@ export const emitGroupUpdate = (groupId, details = {}) => {
     ...details,
     updatedAt: new Date().toISOString(),
   });
+};
+
+export const revokeGroupMemberSocket = async (
+  groupId,
+  userId
+) => {
+  if (!io) return;
+
+  const room = `group:${groupId}`;
+  const sockets = await io.in(room).fetchSockets();
+
+  for (const socket of sockets) {
+    if (socket.data.userId === userId) {
+      socket.emit("group:removed", { groupId });
+      socket.leave(room);
+    }
+  }
+};
+
+export const removeGroupSockets = async (groupId) => {
+  if (!io) return;
+
+  const room = `group:${groupId}`;
+  const sockets = await io.in(room).fetchSockets();
+
+  for (const socket of sockets) {
+    socket.emit("group:deleted", { groupId });
+    socket.leave(room);
+  }
 };

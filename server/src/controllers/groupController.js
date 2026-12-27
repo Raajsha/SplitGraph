@@ -8,7 +8,15 @@ import {
   getGroupBalances,
   addGroupMember,
   removeGroupMember,
+  leaveGroup,
+  deleteGroup,
 } from "../services/groupService.js";
+
+import {
+  emitGroupUpdate,
+  revokeGroupMemberSocket,
+  removeGroupSockets,
+} from "../sockets/socket.js";
 
 const uuidSchema = z.string().uuid();
 
@@ -22,7 +30,6 @@ const addMemberSchema = z.object({
   email: z.string().trim().email().max(255),
 });
 
-// POST /api/groups
 export const createGroup = async (req, res, next) => {
   try {
     const validation = createGroupSchema.safeParse(req.body);
@@ -50,7 +57,6 @@ export const createGroup = async (req, res, next) => {
   }
 };
 
-// GET /api/groups
 export const getGroups = async (req, res, next) => {
   try {
     const groups = await getUserGroups(req.user.id);
@@ -65,7 +71,6 @@ export const getGroups = async (req, res, next) => {
   }
 };
 
-// GET /api/groups/:groupId
 export const getGroup = async (req, res, next) => {
   try {
     const validation = uuidSchema.safeParse(req.params.groupId);
@@ -91,7 +96,6 @@ export const getGroup = async (req, res, next) => {
   }
 };
 
-// GET /api/groups/:groupId/balances
 export const getBalances = async (req, res, next) => {
   try {
     const validation = uuidSchema.safeParse(req.params.groupId);
@@ -118,7 +122,6 @@ export const getBalances = async (req, res, next) => {
   }
 };
 
-// POST /api/groups/:groupId/members
 export const addMember = async (req, res, next) => {
   try {
     const groupValidation = uuidSchema.safeParse(req.params.groupId);
@@ -137,6 +140,11 @@ export const addMember = async (req, res, next) => {
       req.user.id
     );
 
+    emitGroupUpdate(groupValidation.data, {
+      type: "member.added",
+      actorId: req.user.id,
+    });
+
     return res.status(201).json({
       success: true,
       message: "Member added successfully",
@@ -147,7 +155,6 @@ export const addMember = async (req, res, next) => {
   }
 };
 
-// DELETE /api/groups/:groupId/members/:userId
 export const removeMember = async (req, res, next) => {
   try {
     const groupValidation = uuidSchema.safeParse(req.params.groupId);
@@ -166,9 +173,84 @@ export const removeMember = async (req, res, next) => {
       req.user.id
     );
 
+    await revokeGroupMemberSocket(
+      groupValidation.data,
+      result.userId
+    );
+
+    emitGroupUpdate(groupValidation.data, {
+      type: "member.removed",
+      actorId: req.user.id,
+      userId: result.userId,
+    });
+
     return res.status(200).json({
       success: true,
       message: "Member removed successfully",
+      data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const leaveGroupController = async (req, res, next) => {
+  try {
+    const validation = uuidSchema.safeParse(req.params.groupId);
+
+    if (!validation.success) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid group ID",
+      });
+    }
+
+    const result = await leaveGroup(
+      validation.data,
+      req.user.id
+    );
+
+    await revokeGroupMemberSocket(
+      validation.data,
+      req.user.id
+    );
+
+    emitGroupUpdate(validation.data, {
+      type: "member.left",
+      userId: req.user.id,
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "You have left the group",
+      data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const deleteGroupController = async (req, res, next) => {
+  try {
+    const validation = uuidSchema.safeParse(req.params.groupId);
+
+    if (!validation.success) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid group ID",
+      });
+    }
+
+    const result = await deleteGroup(
+      validation.data,
+      req.user.id
+    );
+
+    await removeGroupSockets(validation.data);
+
+    return res.status(200).json({
+      success: true,
+      message: "Group deleted successfully",
       data: result,
     });
   } catch (error) {

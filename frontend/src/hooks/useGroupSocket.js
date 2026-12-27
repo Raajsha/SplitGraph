@@ -1,12 +1,15 @@
+
 import { useEffect } from "react";
 import { io } from "socket.io-client";
 import { useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "react-router-dom";
 
 const SOCKET_URL =
   import.meta.env.VITE_SOCKET_URL || "http://localhost:5000";
 
 export function useGroupSocket(groupId) {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
 
   useEffect(() => {
     if (!groupId) return;
@@ -16,9 +19,7 @@ export function useGroupSocket(groupId) {
     if (!token) return;
 
     const socket = io(SOCKET_URL, {
-      auth: {
-        token,
-      },
+      auth: { token },
     });
 
     const refreshGroupData = () => {
@@ -41,12 +42,15 @@ export function useGroupSocket(groupId) {
       queryClient.invalidateQueries({
         queryKey: ["group-settlements", groupId],
       });
+
+      queryClient.invalidateQueries({
+        queryKey: ["groups"],
+      });
     };
 
     const joinGroup = () => {
       socket.emit("group:join", groupId, (response) => {
         if (response?.success) {
-          // Fetch the latest state after connecting or reconnecting.
           refreshGroupData();
         } else {
           console.error(
@@ -57,21 +61,46 @@ export function useGroupSocket(groupId) {
       });
     };
 
-    socket.on("connect", joinGroup);
-
-    socket.on("group:updated", (event) => {
+    const handleGroupUpdate = (event) => {
       if (event.groupId === groupId) {
         refreshGroupData();
       }
-    });
+    };
+
+    const handleGroupDeleted = (event) => {
+      if (event.groupId !== groupId) return;
+
+      queryClient.invalidateQueries({
+        queryKey: ["groups"],
+      });
+
+      navigate("/groups", { replace: true });
+    };
+
+    const handleGroupRemoved = (event) => {
+      if (event.groupId !== groupId) return;
+
+      queryClient.invalidateQueries({
+        queryKey: ["groups"],
+      });
+
+      navigate("/groups", { replace: true });
+    };
+
+    socket.on("connect", joinGroup);
+    socket.on("group:updated", handleGroupUpdate);
+    socket.on("group:deleted", handleGroupDeleted);
+    socket.on("group:removed", handleGroupRemoved);
 
     return () => {
       socket.emit("group:leave", groupId);
 
       socket.off("connect", joinGroup);
-      socket.off("group:updated");
+      socket.off("group:updated", handleGroupUpdate);
+      socket.off("group:deleted", handleGroupDeleted);
+      socket.off("group:removed", handleGroupRemoved);
 
       socket.disconnect();
     };
-  }, [groupId, queryClient]);
+  }, [groupId, queryClient, navigate]);
 }

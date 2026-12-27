@@ -1,20 +1,11 @@
-
 import express from "express";
 
 import authenticateToken from "../middleware/authMiddleware.js";
 
-import {
-  createGroup,
-  getGroups,
-  getGroup,
-  getBalances,
-  addMember,
-  removeMember,
-} from "../controllers/groupController.js";
+import { createGroup, getGroups, getGroup, getBalances, addMember, removeMember, leaveGroupController, deleteGroupController} from "../controllers/groupController.js";
 
 const router = express.Router();
 
-// All group endpoints require authentication.
 router.use(authenticateToken);
 
 router.post("/", createGroup);
@@ -29,5 +20,8 @@ router.delete(
   "/:groupId/members/:userId",
   removeMember
 );
+
+router.delete("/:groupId/leave", leaveGroupController);
+router.delete("/:groupId", deleteGroupController);
 
 export default router;

@@ -139,7 +139,8 @@ const getGroupMembership = async (
      INNER JOIN group_members gm
        ON gm.group_id = g.id
      WHERE g.id = $1
-       AND gm.user_id = $2`,
+       AND gm.user_id = $2
+       AND gm.left_at IS NULL`,
     [groupId, userId]
   );
 
@@ -238,7 +239,8 @@ export const getSettlementPlan = async (
      INNER JOIN group_members gm
        ON gm.group_id = g.id
      WHERE g.id = $1
-       AND gm.user_id = $2`,
+       AND gm.user_id = $2
+       AND gm.left_at IS NULL`,
     [groupId, userId]
   );
 
@@ -264,7 +266,8 @@ export const getGroupSettlements = async (
     `SELECT 1
      FROM group_members
      WHERE group_id = $1
-       AND user_id = $2`,
+       AND user_id = $2
+       AND left_at IS NULL`,
     [groupId, userId]
   );
 

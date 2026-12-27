@@ -76,3 +76,19 @@ export const createGroupSettlement = async (
 
   return response.data.data;
 };
+
+export const leaveGroup = async (groupId) => {
+  const response = await api.delete(
+    `/groups/${groupId}/leave`
+  );
+
+  return response.data.data;
+};
+
+export const deleteGroup = async (groupId) => {
+  const response = await api.delete(
+    `/groups/${groupId}`
+  );
+
+  return response.data.data;
+};

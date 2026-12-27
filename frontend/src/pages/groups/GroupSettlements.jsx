@@ -66,10 +66,17 @@ function GroupSettlements({
     queryFn: () => getGroupSettlements(groupId),
   });
 
-  const memberOptions = members.map((member) => ({
-    id: member.user_id || member.id,
-    name: member.name,
-  }));
+  const memberOptions = members.map((member) => {
+    const isActive =
+      member.is_active ?? member.left_at == null;
+
+    return {
+      id: member.user_id || member.id,
+      name: isActive
+        ? member.name
+        : `${member.name} (left group)`,
+    };
+  });
 
   const currencies = [
     ...new Set(

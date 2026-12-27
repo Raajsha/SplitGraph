@@ -5,7 +5,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { ArrowLeft, Plus, Users, ReceiptText, Trash2 } from "lucide-react";
 
-import { getGroupDetails, getGroupBalances, getGroupExpenses, addGroupMember, removeGroupMember } from "../../services/groupsApi.js";
+import { getGroupDetails, getGroupBalances, getGroupExpenses, addGroupMember, removeGroupMember, leaveGroup, deleteGroup} from "../../services/groupsApi.js";
 
 import { useAuth } from "../../context/AuthContext.jsx";
 import GroupSettlements from "./GroupSettlements.jsx";
@@ -64,17 +64,20 @@ function GroupDetailsPage() {
     group.members ||
     [];
 
+  const activeMembers = members.filter(
+    (member) =>
+      member.is_active ?? member.left_at == null
+  );
+
   const balances = balancesQuery.data || [];
   const expenses = expensesQuery.data || [];
 
-  const currentMember = members.find(
+  const currentMember = activeMembers.find(
     (member) =>
       (member.user_id || member.id) === user?.id
   );
 
-  const isAdmin =
-    group.role === "admin" ||
-    currentMember?.role === "admin";
+  const isAdmin = group.current_user_role === "admin";
 
   // Add member.
   const addMemberMutation = useMutation({
@@ -114,6 +117,67 @@ function GroupDetailsPage() {
     },
   });
 
+  const [groupActionError, setGroupActionError] = useState("");
+
+  const leaveMutation = useMutation({
+    mutationFn: () => leaveGroup(groupId),
+
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: ["groups"],
+      });
+
+      navigate("/groups", { replace: true });
+    },
+
+    onError: (error) => {
+      setGroupActionError(
+        error.response?.data?.message ||
+        "Unable to leave this group."
+      );
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: () => deleteGroup(groupId),
+
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: ["groups"],
+      });
+
+      navigate("/groups", { replace: true });
+    },
+
+    onError: (error) => {
+      setGroupActionError(
+        error.response?.data?.message ||
+        "Unable to delete this group."
+      );
+    },
+  });
+
+  const handleLeaveGroup = () => {
+    const confirmed = window.confirm(
+      "Are you sure you want to leave this group? Your previous expenses and balances will remain in the group's financial history."
+    );
+
+    if (confirmed) {
+      setGroupActionError("");
+      leaveMutation.mutate();
+    }
+  };
+
+  const handleDeleteGroup = () => {
+    const confirmed = window.confirm(
+      "Permanently delete this group and all its expenses, splits, and settlements? This action cannot be undone."
+    );
+
+    if (confirmed) {
+      setGroupActionError("");
+      deleteMutation.mutate();
+    }
+  };
   const handleAddMember = (event) => {
     event.preventDefault();
     setMemberError("");
@@ -195,20 +259,47 @@ function GroupDetailsPage() {
             </Badge>
 
             <span className="text-xs text-text-secondary">
-              {members.length} members
+              {activeMembers.length} active members
             </span>
           </div>
         </div>
 
-        <Button
-          onClick={() => 
-            navigate(`/groups/${groupId}/expenses/new`)
-          }
-        >
-          <Plus size={17} />
-          Add expense
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+              onClick={() =>
+                navigate(`/groups/${groupId}/expenses/new`)
+              }
+            >
+              <Plus size={17} />
+              Add expense
+            </Button>
+
+            <button
+              type="button"
+              onClick={handleLeaveGroup}
+              disabled={leaveMutation.isPending || deleteMutation.isPending}
+              className="px-3 py-2 text-sm border border-border rounded-control text-text-secondary hover:text-negative hover:border-negative transition-colors disabled:opacity-50"
+            >
+              {leaveMutation.isPending ? "Leaving..." : "Leave group"}
+            </button>
+
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={handleDeleteGroup}
+                disabled={leaveMutation.isPending || deleteMutation.isPending}
+                className="px-3 py-2 text-sm border border-border rounded-control text-negative hover:border-negative transition-colors disabled:opacity-50"
+              >
+                {deleteMutation.isPending ? "Deleting..." : "Delete group"}
+              </button>
+            )}
+          </div>
       </div>
+      {groupActionError && (
+        <p className="text-sm text-negative">
+          {groupActionError}
+        </p>
+      )}
 
       {/* Members */}
       <Card
@@ -277,13 +368,13 @@ function GroupDetailsPage() {
           <p className="text-sm text-text-secondary">
             Loading members...
           </p>
-        ) : members.length === 0 ? (
+        ) : activeMembers.length === 0 ? (
           <p className="text-sm text-text-secondary py-5">
             No members found.
           </p>
         ) : (
           <div>
-            {members.map((member) => {
+            {activeMembers.map((member) => {
               const memberId = member.user_id || member.id;
               const initials = (member.name || "User")
                 .split(" ")
