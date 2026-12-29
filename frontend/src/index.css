@@ -85,3 +85,25 @@ button:disabled {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
 }
+
+@keyframes expenseResultsEnter {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.expense-results-animation {
+  animation: expenseResultsEnter 200ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .expense-results-animation {
+    animation: none;
+  }
+}

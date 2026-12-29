@@ -1,3 +1,4 @@
+
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
@@ -10,11 +11,10 @@ import {
 
 import { getGlobalExpenses } from "../../services/expensesApi.js";
 import formatCurrency from "../../utils/formatCurrency.js";
+import { EXPENSE_CATEGORIES } from "../../utils/expenseCategories.js";
 
 import Card from "../../components/ui/Card";
 import Button from "../../components/ui/Button";
-
-
 
 function formatDate(value) {
   if (!value) return "Date unavailable";
@@ -49,7 +49,7 @@ function ExpenseItem({ expense }) {
             {expense.group_name}
           </p>
 
-          <p className="text-xs text-text-secondary mt-1">
+          <p className="text-xs text-accent mt-1">
             {expense.category || "Other"}
           </p>
 
@@ -89,6 +89,7 @@ function ExpenseItem({ expense }) {
 
 function ExpensesPage() {
   const [search, setSearch] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState("All");
 
   const {
     data,
@@ -106,16 +107,30 @@ function ExpensesPage() {
   const filteredExpenses = useMemo(() => {
     const searchTerm = search.trim().toLowerCase();
 
-    if (!searchTerm) return expenses;
-
     return expenses.filter((expense) => {
-      return (
+      const matchesSearch =
+        !searchTerm ||
         expense.description?.toLowerCase().includes(searchTerm) ||
         expense.group_name?.toLowerCase().includes(searchTerm) ||
-        expense.payer_name?.toLowerCase().includes(searchTerm)
-      );
+        expense.payer_name?.toLowerCase().includes(searchTerm);
+
+      const category = expense.category || "Other";
+
+      const matchesCategory =
+        selectedCategory === "All" ||
+        category === selectedCategory;
+
+      return matchesSearch && matchesCategory;
     });
-  }, [expenses, search]);
+  }, [expenses, search, selectedCategory]);
+
+  const hasActiveFilters =
+    search.trim() !== "" || selectedCategory !== "All";
+
+  const clearFilters = () => {
+    setSearch("");
+    setSelectedCategory("All");
+  };
 
   if (isLoading) {
     return (
@@ -156,19 +171,37 @@ function ExpensesPage() {
         </p>
       </div>
 
-      <div className="relative">
-        <Search
-          size={18}
-          className="absolute left-3 top-1/2 -translate-y-1/2 text-text-tertiary"
-        />
+      <div className="grid grid-cols-1 sm:grid-cols-[1fr_220px] gap-3">
+        <div className="relative">
+          <Search
+            size={18}
+            className="absolute left-3 top-1/2 -translate-y-1/2 text-text-tertiary"
+          />
 
-        <input
-          type="text"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search expenses, groups or people..."
-          className="w-full bg-surface border border-border rounded-control pl-10 pr-4 py-3 text-sm text-text-primary placeholder:text-text-tertiary outline-none focus:border-accent"
-        />
+          <input
+            type="text"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search expenses, groups or people..."
+            className="w-full bg-surface border border-border rounded-control pl-10 pr-4 py-3 text-sm text-text-primary placeholder:text-text-tertiary outline-none focus:border-accent"
+          />
+        </div>
+
+        <select
+          value={selectedCategory}
+          onChange={(event) =>
+            setSelectedCategory(event.target.value)
+          }
+          className="w-full bg-surface border border-border rounded-control px-3 py-3 text-sm text-text-primary outline-none focus:border-accent"
+        >
+          <option value="All">All categories</option>
+
+          {EXPENSE_CATEGORIES.map((category) => (
+            <option key={category} value={category}>
+              {category}
+            </option>
+          ))}
+        </select>
       </div>
 
       <Card
@@ -190,21 +223,19 @@ function ExpensesPage() {
             />
 
             <p className="text-sm font-medium text-text-primary mt-3">
-              {search
+              {hasActiveFilters
                 ? "No matching expenses found."
                 : "No expenses yet."}
             </p>
 
-            {search && (
+            {hasActiveFilters ? (
               <button
-                onClick={() => setSearch("")}
+                onClick={clearFilters}
                 className="text-sm text-accent mt-2 hover:underline"
               >
-                Clear search
+                Clear filters
               </button>
-            )}
-
-            {!search && (
+            ) : (
               <Link
                 to="/groups"
                 className="inline-flex items-center gap-1 text-sm text-accent mt-3 hover:underline"
@@ -215,14 +246,17 @@ function ExpensesPage() {
             )}
           </div>
         ) : (
-          <div>
-            {filteredExpenses.map((expense) => (
-              <ExpenseItem
-                key={expense.id}
-                expense={expense}
-              />
-            ))}
-          </div>
+          <div
+            key={`${search}-${selectedCategory}`}
+            className="expense-results-animation"
+            >
+                {filteredExpenses.map((expense) => (
+                    <ExpenseItem
+                    key={expense.id}
+                    expense={expense}
+                    />
+                ))}
+            </div>
         )}
       </Card>
 
