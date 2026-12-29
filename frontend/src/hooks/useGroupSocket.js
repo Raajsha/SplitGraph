@@ -26,25 +26,26 @@ export function useGroupSocket(groupId) {
       queryClient.invalidateQueries({
         queryKey: ["group", groupId],
       });
-
       queryClient.invalidateQueries({
         queryKey: ["group-balances", groupId],
       });
-
       queryClient.invalidateQueries({
         queryKey: ["group-expenses", groupId],
       });
-
       queryClient.invalidateQueries({
         queryKey: ["group-settlement-plan", groupId],
       });
-
       queryClient.invalidateQueries({
         queryKey: ["group-settlements", groupId],
       });
-
       queryClient.invalidateQueries({
         queryKey: ["groups"],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["dashboard"],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["global-settlements"],
       });
     };
 

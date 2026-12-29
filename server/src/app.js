@@ -8,6 +8,8 @@ import authenticateToken from "./middleware/authMiddleware.js";
 import groupRoutes from "./routes/groupRoutes.js";
 import expenseRoutes from './routes/expenseRoutes.js';
 import settlementRoutes from './routes/settlementRoutes.js';
+import dashboardRoutes from './routes/dashboardRoutes.js';
+import globalSettlementRoutes from './routes/globalSettlementRoutes.js';
 
 const app = express();
 
@@ -61,9 +63,11 @@ app.get("/api/health/db", async (req, res, next) => {
 });
 
 app.use('/api/auth', authRoutes);
+app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/groups', groupRoutes);
 app.use('/api/groups/:groupId/expenses', expenseRoutes);
 app.use("/api/groups/:groupId/settlements", settlementRoutes);
+app.use('/api/settlements', globalSettlementRoutes);
 
 app.get("/api/auth/me", authenticateToken, (req,res) => {
     res.status(200).json({

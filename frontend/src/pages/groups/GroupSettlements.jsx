@@ -102,6 +102,9 @@ function GroupSettlements({
       queryClient.invalidateQueries({
         queryKey: ["group-settlements", groupId],
       });
+      queryClient.invalidateQueries({
+        queryKey: ["global-settlements"],
+      });
 
       setAmount("");
       setConfirmed(false);

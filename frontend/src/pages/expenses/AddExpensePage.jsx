@@ -154,6 +154,9 @@ function AddExpensePage() {
       queryClient.invalidateQueries({
         queryKey: ["expense", groupId, expenseId],
       }),
+      queryClient.invalidateQueries({
+        queryKey: ["dashboard"],
+      }),
     ]);
   };
 

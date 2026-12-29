@@ -1,91 +1,42 @@
 
-import {
-  ArrowUpRight,
-  ArrowDownLeft,
-  Users,
-  Plus,
-  ArrowRight,
-  ReceiptText,
-} from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
+import { ArrowDownLeft, ArrowUpRight, Users, ReceiptText, ArrowRight, Plus } from "lucide-react";
 
-import Card from "../../components/ui/Card";
+import { getDashboardData } from "../../services/dashboardApi.js";
 import Button from "../../components/ui/Button";
-import Badge from "../../components/ui/Badge";
+import Card from "../../components/ui/Card";
 
-// Temporary sample data.
-// We will replace this with actual backend data later.
-
-const summary = {
-  youOwe: 2450,
-  youAreOwed: 5200,
-  activeGroups: 3,
-};
-
-const groups = [
-  {
-    id: 1,
-    name: "Goa Trip",
-    members: 5,
-    balance: 1200,
-    status: "owed",
-  },
-  {
-    id: 2,
-    name: "Flat Expenses",
-    members: 3,
-    balance: -850,
-    status: "owe",
-  },
-  {
-    id: 3,
-    name: "Weekend Plans",
-    members: 4,
-    balance: 650,
-    status: "owed",
-  },
-];
-
-const activities = [
-  {
-    id: 1,
-    title: "Hotel booking",
-    group: "Goa Trip",
-    person: "Rahul",
-    amount: 4500,
-    date: "Today",
-    type: "expense",
-  },
-  {
-    id: 2,
-    title: "Dinner",
-    group: "Weekend Plans",
-    person: "You",
-    amount: 1800,
-    date: "Yesterday",
-    type: "expense",
-  },
-  {
-    id: 3,
-    title: "Settlement received",
-    group: "Flat Expenses",
-    person: "Aarav",
-    amount: 1200,
-    date: "12 Dec",
-    type: "settlement",
-  },
-];
-
-function formatCurrency(amount) {
+function formatCurrency(amountMinor, currency) {
   return new Intl.NumberFormat("en-IN", {
     style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 2,
-  }).format(amount);
+    currency,
+  }).format(Number(amountMinor) / 100);
 }
 
-function SummaryCard({ title, amount, description, variant }) {
-  const isPositive = variant === "positive";
+function formatDate(value) {
+  const date = new Date(value);
+  const now = new Date();
 
+  const isToday = date.toDateString() === now.toDateString();
+
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+
+  const isYesterday =
+    date.toDateString() === yesterday.toDateString();
+
+  if (isToday) return "Today";
+  if (isYesterday) return "Yesterday";
+
+  return date.toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function SummaryCard({ title, amount, currency, positive }) {
   return (
     <Card>
       <div className="flex items-center justify-between">
@@ -93,7 +44,7 @@ function SummaryCard({ title, amount, description, variant }) {
           {title}
         </p>
 
-        {isPositive ? (
+        {positive ? (
           <ArrowDownLeft
             size={19}
             className="text-positive"
@@ -110,46 +61,58 @@ function SummaryCard({ title, amount, description, variant }) {
 
       <p
         className={`text-2xl font-semibold mt-4 ${
-          isPositive ? "text-positive" : "text-negative"
+          positive ? "text-positive" : "text-negative"
         }`}
       >
-        {formatCurrency(amount)}
-      </p>
-
-      <p className="text-xs text-text-tertiary mt-2">
-        {description}
+        {formatCurrency(amount, currency)}
       </p>
     </Card>
   );
 }
 
-function GroupItem({ group }) {
-  const isOwed = group.status === "owed";
+function GroupBalance({ group }) {
+  const balance = BigInt(group.net_balance_minor);
+  const isOwed = balance > 0n;
+  const isSettled = balance === 0n;
 
   return (
     <div className="flex items-center justify-between gap-4 py-4 border-b border-border last:border-0">
       <div className="min-w-0">
-        <h3 className="text-sm font-medium text-text-primary truncate">
-          {group.name}
-        </h3>
+        <Link
+          to={`/groups/${group.group_id}`}
+          className="text-sm font-medium text-text-primary hover:text-accent truncate block"
+        >
+          {group.group_name}
+        </Link>
 
-        <p className="text-xs text-text-secondary mt-1 flex items-center gap-1.5">
-          <Users size={13} />
-          {group.members} members
+        <p className="text-xs text-text-secondary mt-1">
+          {group.member_count} active{" "}
+          {group.member_count === 1 ? "member" : "members"}
         </p>
       </div>
 
       <div className="text-right shrink-0">
         <p
           className={`text-sm font-semibold ${
-            isOwed ? "text-positive" : "text-negative"
+            isSettled
+              ? "text-text-secondary"
+              : isOwed
+                ? "text-positive"
+                : "text-negative"
           }`}
         >
-          {formatCurrency(Math.abs(group.balance))}
+          {formatCurrency(
+            (balance < 0n ? -balance : balance).toString(),
+            group.currency.trim()
+          )}
         </p>
 
         <p className="text-xs text-text-tertiary mt-1">
-          {isOwed ? "You are owed" : "You owe"}
+          {isSettled
+            ? "Settled"
+            : isOwed
+              ? "You are owed"
+              : "You owe"}
         </p>
       </div>
     </div>
@@ -158,6 +121,10 @@ function GroupItem({ group }) {
 
 function ActivityItem({ activity }) {
   const isSettlement = activity.type === "settlement";
+
+  const description = isSettlement
+    ? `${activity.from_name} paid ${activity.to_name}`
+    : `Paid by ${activity.actor_name}`;
 
   return (
     <div className="flex items-center gap-3 py-4 border-b border-border last:border-0">
@@ -174,27 +141,71 @@ function ActivityItem({ activity }) {
       </div>
 
       <div className="flex-1 min-w-0">
-        <p className="text-sm font-medium text-text-primary">
+        <p className="text-sm font-medium text-text-primary truncate">
           {activity.title}
         </p>
 
-        <p className="text-xs text-text-secondary mt-1">
-          {activity.group} · {activity.person} · {activity.date}
+        <p className="text-xs text-text-secondary mt-1 truncate">
+          {activity.group_name} · {description} ·{" "}
+          {formatDate(activity.occurred_at)}
         </p>
       </div>
 
       <p className="text-sm font-semibold text-text-primary shrink-0">
-        {formatCurrency(activity.amount)}
+        {formatCurrency(
+          activity.amount_minor,
+          activity.currency.trim()
+        )}
       </p>
     </div>
   );
 }
 
 function DashboardPage() {
+  const {
+    data,
+    isLoading,
+    isError,
+    error,
+    refetch,
+  } = useQuery({
+    queryKey: ["dashboard"],
+    queryFn: getDashboardData,
+  });
+
+  if (isLoading) {
+    return (
+      <div className="py-16 text-center text-sm text-text-secondary">
+        Loading your overview...
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <Card>
+        <p className="text-sm text-negative">
+          {error.response?.data?.message ||
+            "Unable to load your dashboard."}
+        </p>
+
+        <Button
+          variant="secondary"
+          className="mt-4"
+          onClick={() => refetch()}
+        >
+          Try again
+        </Button>
+      </Card>
+    );
+  }
+
+  const summary = data?.summary || [];
+  const groups = data?.groups || [];
+  const activities = data?.activities || [];
+
   return (
     <div className="max-w-6xl mx-auto space-y-8">
-
-      {/* Page heading */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold text-text-primary">
@@ -202,130 +213,143 @@ function DashboardPage() {
           </h1>
 
           <p className="text-sm text-text-secondary mt-1">
-            Here's a summary of your shared expenses.
+            Your shared expenses at a glance.
           </p>
         </div>
 
-        <Button>
-          <Plus size={17} />
-          Add expense
-        </Button>
+        <Link to="/groups">
+          <Button>
+            <Plus size={17} />
+            Create or view groups
+          </Button>
+        </Link>
       </div>
 
-      {/* Financial summary */}
-      <section>
-        <div className="mb-4">
+      <section className="space-y-4">
+        <div className="flex items-center justify-between">
           <h2 className="text-base font-semibold text-text-primary">
             Your balances
           </h2>
 
-          <p className="text-sm text-text-secondary mt-1">
-            Across all your groups
-          </p>
+          <span className="text-xs text-text-secondary">
+            Across all active groups
+          </span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          <SummaryCard
-            title="You owe"
-            amount={summary.youOwe}
-            variant="negative"
-          />
-
-          <SummaryCard
-            title="You are owed"
-            amount={summary.youAreOwed}
-            variant="positive"
-          />
-
+        {summary.length === 0 ? (
           <Card>
-            <div className="flex items-center justify-between">
-              <p className="text-sm font-medium text-text-secondary">
-                Active groups
-              </p>
-
-              <Users
-                size={19}
-                className="text-text-secondary"
-                strokeWidth={1.8}
-              />
-            </div>
-
-            <p className="text-2xl font-semibold text-text-primary mt-4">
-              {summary.activeGroups}
+            <p className="text-sm text-text-secondary">
+              Your balances will appear here once you start adding expenses.
             </p>
           </Card>
-        </div>
+        ) : (
+          <div className="space-y-5">
+            {summary.map((item) => (
+              <div key={item.currency} className="space-y-3">
+                <p className="text-xs font-semibold uppercase tracking-wider text-text-tertiary">
+                  {item.currency}
+                </p>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <SummaryCard
+                    title="You owe"
+                    amount={item.you_owe_minor}
+                    currency={item.currency}
+                    positive={false}
+                  />
+
+                  <SummaryCard
+                    title="You are owed"
+                    amount={item.you_are_owed_minor}
+                    currency={item.currency}
+                    positive
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <Card>
+          <div className="flex items-center justify-between">
+            <p className="text-sm font-medium text-text-secondary">
+              Active groups
+            </p>
+
+            <Users
+              size={19}
+              className="text-text-secondary"
+              strokeWidth={1.8}
+            />
+          </div>
+
+          <p className="text-2xl font-semibold text-text-primary mt-4">
+            {data?.active_group_count || 0}
+          </p>
+        </Card>
       </section>
 
-      {/* Groups and activity */}
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
-
-        {/* Groups */}
-        <section className="lg:col-span-2">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <section>
           <Card
-            title="Your groups"
+            title="Group balances"
             action={
-              <Button variant="ghost" size="small">
+              <Link
+                to="/groups"
+                className="text-sm text-accent font-medium flex items-center gap-1"
+              >
                 View all
                 <ArrowRight size={15} />
-              </Button>
+              </Link>
             }
           >
-            <div>
-              {groups.map((group) => (
-                <GroupItem key={group.id} group={group} />
-              ))}
-            </div>
+            {groups.length === 0 ? (
+              <div className="py-8 text-center">
+                <p className="text-sm text-text-secondary">
+                  You are not part of any groups yet.
+                </p>
+
+                <Link
+                  to="/groups"
+                  className="inline-block mt-3 text-sm font-medium text-accent"
+                >
+                  Create your first group
+                </Link>
+              </div>
+            ) : (
+              <div>
+                {groups.map((group) => (
+                  <GroupBalance
+                    key={`${group.group_id}-${group.currency}`}
+                    group={group}
+                  />
+                ))}
+              </div>
+            )}
           </Card>
         </section>
 
-        {/* Recent activity */}
-        <section className="lg:col-span-3">
-          <Card
-            title="Recent activity"
-            action={
-              <Button variant="ghost" size="small">
-                View all
-                <ArrowRight size={15} />
-              </Button>
-            }
-          >
-            <div>
-              {activities.map((activity) => (
-                <ActivityItem
-                  key={activity.id}
-                  activity={activity}
-                />
-              ))}
-            </div>
+        <section>
+          <Card title="Recent activity">
+            {activities.length === 0 ? (
+              <div className="py-8 text-center">
+                <p className="text-sm text-text-secondary">
+                  Expenses and settlements will appear here.
+                </p>
+              </div>
+            ) : (
+              <div>
+                {activities.map((activity) => (
+                  <ActivityItem
+                    key={`${activity.type}-${activity.id}`}
+                    activity={activity}
+                  />
+                ))}
+              </div>
+            )}
           </Card>
         </section>
       </div>
-
-      {/* Settlement reminder */}
-      <Card className="bg-surface-muted border-transparent">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <Badge variant="accent">Settlement</Badge>
-            </div>
-
-            <h2 className="text-base font-semibold text-text-primary mt-3">
-              Keep your group balances up to date.
-            </h2>
-
-            <p className="text-sm text-text-secondary mt-1">
-              Review outstanding balances and simplify payments between members.
-            </p>
-          </div>
-
-          <Button variant="secondary">
-            View settlements
-            <ArrowRight size={16} />
-          </Button>
-        </div>
-      </Card>
-
     </div>
   );
 }

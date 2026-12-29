@@ -49,6 +49,9 @@ function ExpenseDetailsPage() {
       queryClient.invalidateQueries({
         queryKey: ["groups"],
       }),
+      queryClient.invalidateQueries({
+        queryKey: ["dashboard"],
+      }),
     ]);
 
     navigate(`/groups/${groupId}`, { replace: true });
