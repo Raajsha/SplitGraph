@@ -552,6 +552,8 @@ function GroupDetailsPage() {
                     Paid by {expense.payer_name} · {expense.split_count} participants
                   </p>
 
+                  <p className="text-xs text-text-primary mt-1"> {expense.category || "Other"}</p>
+
                   <p className="text-xs text-text-tertiary mt-1">
                     {formatDate(expense.expense_date)}
                   </p>

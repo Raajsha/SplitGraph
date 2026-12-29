@@ -122,7 +122,15 @@ function ActivityItem({ activity }) {
           {activity.group_name} · {description} ·{" "}
           {formatRelativeDate(activity.occurred_at)}
         </p>
+
+        {!isSettlement && (
+          <p className="text-xs text-accent mt-1">
+            {activity.category || "Other"}
+          </p>
+        )}
       </div>
+
+
 
       <p className="text-sm font-semibold text-text-primary shrink-0">
         {formatCurrency(

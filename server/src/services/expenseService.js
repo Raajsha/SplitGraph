@@ -34,6 +34,7 @@ export const createExpense = async (
     currency,
     paidBy,
     splitType,
+    category,
   } = expenseData;
 
   let splits;
@@ -114,9 +115,10 @@ export const createExpense = async (
          paid_by,
          description,
          amount_minor,
-         currency
+         currency,
+         category
        )
-       VALUES ($1, $2, $3, $4, $5)
+       VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING *`,
       [
         groupId,
@@ -124,6 +126,7 @@ export const createExpense = async (
         description.trim(),
         amountMinor,
         currency.toUpperCase(),
+        category
       ]
     );
 
@@ -188,6 +191,7 @@ export const getGroupExpenses = async (groupId, userId) => {
        e.expense_date,
        e.created_at,
        e.paid_by,
+       e.category,
        u.name AS payer_name,
        COUNT(es.id)::INTEGER AS split_count
      FROM expenses e
@@ -230,6 +234,7 @@ export const getExpenseDetails = async (
        e.expense_date,
        e.created_at,
        e.paid_by,
+       e.category,
        u.name AS payer_name
      FROM expenses e
      INNER JOIN users u ON u.id = e.paid_by
@@ -303,7 +308,8 @@ export const updateExpense = async (
          description,
          amount_minor,
          currency,
-         paid_by
+         paid_by,
+         category
        FROM expenses
        WHERE id = $1 AND group_id = $2
        FOR UPDATE`,
@@ -331,17 +337,15 @@ export const updateExpense = async (
     }));
 
     // Retain existing values unless the request supplies replacements.
-    const description =
-      changes.description ?? existingExpense.description;
+    const description = changes.description ?? existingExpense.description;
 
-    const amountMinor =
-      changes.amountMinor ?? Number(existingExpense.amount_minor);
+    const amountMinor = changes.amountMinor ?? Number(existingExpense.amount_minor);
 
-    const currency =
-      changes.currency ?? existingExpense.currency;
+    const currency = changes.currency ?? existingExpense.currency;
 
-    const paidBy =
-      changes.paidBy ?? existingExpense.paid_by;
+    const paidBy = changes.paidBy ?? existingExpense.paid_by;
+
+    const category = changes.category ?? existingExpense.category;
 
     let updatedSplits = existingSplits;
 
@@ -406,13 +410,15 @@ export const updateExpense = async (
        SET description = $1,
            amount_minor = $2,
            currency = $3,
-           paid_by = $4
-       WHERE id = $5 AND group_id = $6`,
+           paid_by = $4,
+           category = $5
+       WHERE id = $6 AND group_id = $7`,
       [
         description,
         amountMinor,
         currency.toUpperCase(),
         paidBy,
+        category,
         expenseId,
         groupId,
       ]
@@ -442,6 +448,7 @@ export const updateExpense = async (
       amount_minor: amountMinor,
       currency: currency.toUpperCase(),
       paid_by: paidBy,
+      category : category,
       splits: updatedSplits,
     };
   } catch (error) {

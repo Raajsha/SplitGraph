@@ -12,6 +12,7 @@ export const getGlobalExpenses = async (userId) => {
        e.expense_date,
        e.created_at,
        e.paid_by,
+       e.category,
        u.name AS payer_name,
        COUNT(es.id)::INTEGER AS split_count
      FROM expenses e

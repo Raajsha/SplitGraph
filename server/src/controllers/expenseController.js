@@ -21,22 +21,38 @@ const amountSchema = z.number()
 const currencySchema = z.string()
   .regex(/^[A-Za-z]{3}$/);
 
-// Common expense fields
+const categorySchema = z.enum([
+  "Food",
+  "Groceries",
+  "Transport",
+  "Accommodation",
+  "Shopping",
+  "Entertainment",
+  "Utilities",
+  "Health",
+  "Other",
+]);
+
+const createError = (message, statusCode) => {
+  const error = new Error(message);
+  error.statusCode = statusCode;
+  return error;
+};
+
 const commonFields = {
   description: z.string().trim().min(2).max(255),
   amountMinor: amountSchema,
   currency: currencySchema.default("INR"),
   paidBy: uuidSchema,
+  category: categorySchema.default("Other"),
 };
 
-// Equal splitting request
 const equalSplitSchema = z.object({
   ...commonFields,
   splitType: z.literal("equal"),
   participantIds: z.array(uuidSchema).min(1).max(100),
 });
 
-// Unequal splitting request
 const unequalSplitSchema = z.object({
   ...commonFields,
   splitType: z.literal("unequal"),
@@ -55,17 +71,13 @@ const createExpenseSchema = z.discriminatedUnion("splitType", [
 
 const patchExpenseSchema = z.object({
   description: z.string().trim().min(2).max(255).optional(),
-
   amountMinor: amountSchema.optional(),
-
   currency: currencySchema.optional(),
-
   paidBy: uuidSchema.optional(),
+  category: categorySchema.optional(),
 
-  // Supplying participantIds means equal splitting.
   participantIds: z.array(uuidSchema).min(1).max(100).optional(),
 
-  // Supplying splits means custom splitting.
   splits: z.array(
     z.object({
       userId: uuidSchema,
@@ -83,8 +95,6 @@ const patchExpenseSchema = z.object({
   { message: "Provide either participantIds or splits, not both." }
 );
 
-
-// POST /api/groups/:groupId/expenses
 export const createExpense = async (req, res, next) => {
   try {
     const groupValidation = uuidSchema.safeParse(req.params.groupId);
@@ -128,8 +138,6 @@ export const createExpense = async (req, res, next) => {
   }
 };
 
-
-// GET /api/groups/:groupId/expenses
 export const getExpenses = async (req, res, next) => {
   try {
     const groupValidation = uuidSchema.safeParse(req.params.groupId);
@@ -156,8 +164,6 @@ export const getExpenses = async (req, res, next) => {
   }
 };
 
-
-// GET /api/groups/:groupId/expenses/:expenseId
 export const getExpense = async (req, res, next) => {
   try {
     const groupValidation = uuidSchema.safeParse(req.params.groupId);
@@ -185,9 +191,6 @@ export const getExpense = async (req, res, next) => {
   }
 };
 
-
-
-// PATCH /api/groups/:groupId/expenses/:expenseId
 export const updateExpense = async (req, res, next) => {
   try {
     const groupValidation = uuidSchema.safeParse(req.params.groupId);
@@ -212,13 +215,14 @@ export const updateExpense = async (req, res, next) => {
       req.user.id,
       bodyValidation.data
     );
+
     emitGroupUpdate(groupValidation.data, {
       type: "expense.updated",
       expenseId: expense.id,
       actorId: req.user.id,
     });
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       message: "Expense updated successfully.",
       data: expense,
@@ -228,22 +232,12 @@ export const updateExpense = async (req, res, next) => {
   }
 };
 
-
-// DELETE /api/groups/:groupId/expenses/:expenseId
 export const deleteExpense = async (req, res, next) => {
   try {
-    const groupValidation = uuidSchema.safeParse(
-      req.params.groupId
-    );
+    const groupValidation = uuidSchema.safeParse(req.params.groupId);
+    const expenseValidation = uuidSchema.safeParse(req.params.expenseId);
 
-    const expenseValidation = uuidSchema.safeParse(
-      req.params.expenseId
-    );
-
-    if (
-      !groupValidation.success ||
-      !expenseValidation.success
-    ) {
+    if (!groupValidation.success || !expenseValidation.success) {
       return res.status(400).json({
         success: false,
         message: "Invalid group ID or expense ID",

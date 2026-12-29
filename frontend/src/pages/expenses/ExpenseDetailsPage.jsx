@@ -123,7 +123,7 @@ function ExpenseDetailsPage() {
             </h2>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 pt-4 border-t border-border">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 pt-4 border-t border-border">
 
             <div>
               <p className="text-xs text-text-secondary">
@@ -145,6 +145,15 @@ function ExpenseDetailsPage() {
               </p>
             </div>
 
+            <div>
+              <p className="text-xs text-text-secondary">
+                Category
+              </p>
+
+              <p className="text-sm font-medium text-text-primary mt-1">
+                {expense.category || "Other"}
+              </p>
+            </div>
           </div>
         </div>
       </Card>

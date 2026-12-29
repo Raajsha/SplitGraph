@@ -5,12 +5,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
 
 import { getGroupDetails } from "../../services/groupsApi.js";
-import {
-  createExpense,
-  getExpenseDetails,
-  updateExpense,
-} from "../../services/expensesApi.js";
+import { createExpense, getExpenseDetails, updateExpense } from "../../services/expensesApi.js";
 import { useAuth } from "../../context/AuthContext.jsx";
+import { EXPENSE_CATEGORIES } from "../../utils/expenseCategories.js";
 
 import Button from "../../components/ui/Button";
 import Card from "../../components/ui/Card";
@@ -72,7 +69,7 @@ function AddExpensePage() {
   const [participantIds, setParticipantIds] = useState([]);
   const [customSplits, setCustomSplits] = useState({});
   const [error, setError] = useState("");
-
+  const [category, setCategory] = useState("Other");
   const groupQuery = useQuery({
     queryKey: ["group", groupId],
     queryFn: () => getGroupDetails(groupId),
@@ -89,14 +86,11 @@ function AddExpensePage() {
   const members = groupResponse?.members || group.members || [];
 
   const expenseResponse = expenseQuery.data;
-  const existingExpense =
-    expenseResponse?.expense || expenseResponse;
+  const existingExpense = expenseResponse?.expense || expenseResponse;
 
-  const existingSplits =
-    existingExpense?.splits || expenseResponse?.splits || [];
+  const existingSplits = existingExpense?.splits || expenseResponse?.splits || [];
 
-  const currency =
-    existingExpense?.currency || group.base_currency || "INR";
+  const currency = existingExpense?.currency || group.base_currency || "INR";
 
   // Populate the form when editing an existing expense.
   useEffect(() => {
@@ -107,6 +101,7 @@ function AddExpensePage() {
     setDescription(existingExpense.description || "");
     setAmount(formatAmount(existingExpense.amount_minor));
     setPaidBy(existingExpense.paid_by);
+    setCategory(existingExpense.category || "Other");
 
     const splits = normalizeSplits(existingSplits);
 
@@ -255,6 +250,7 @@ function AddExpensePage() {
         amountMinor,
         currency,
         paidBy,
+        category,
         splitType: "equal",
         participantIds,
       };
@@ -294,6 +290,7 @@ function AddExpensePage() {
         amountMinor,
         currency,
         paidBy,
+        category,
         splitType: "unequal",
         splits,
       };
@@ -318,6 +315,10 @@ function AddExpensePage() {
 
     if (paidBy !== existingExpense.paid_by) {
       changes.paidBy = paidBy;
+    }
+
+    if(category != existingExpense.category || "Other") {
+      changes.category = category;
     }
 
     const oldSplits = normalizeSplits(existingSplits);
@@ -453,6 +454,28 @@ function AddExpensePage() {
                   {(member.user_id || member.id) === user?.id
                     ? " (You)"
                     : ""}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label
+              htmlFor="category"
+              className="block text-sm font-medium text-text-primary mb-1.5"
+            >
+              Category
+            </label>
+
+            <select
+              id="category"
+              value={category}
+              onChange={(event) => setCategory(event.target.value)}
+              className="w-full px-3.5 py-2.5 text-sm bg-surface border border-border rounded-control outline-none focus:border-accent"
+            >
+              {EXPENSE_CATEGORIES.map((item) => (
+                <option key={item} value={item}>
+                  {item}
                 </option>
               ))}
             </select>
