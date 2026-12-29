@@ -10,6 +10,7 @@ import GroupDetailsPage from "./pages/groups/GroupDetailsPage";
 import AddExpensePage from "./pages/expenses/AddExpensePage";
 import ExpenseDetailsPage from "./pages/expenses/ExpenseDetailsPage.jsx";
 import SettlementsPage from "./pages/settlements/SettlementsPage.jsx";
+import ExpensesPage from "./pages/expenses/ExpensesPage.jsx";
 
 function Placeholder({ title }) {
   return (
@@ -45,13 +46,14 @@ function App() {
           <Route path="/" element={<DashboardPage />} />
 
           <Route path="/groups" element={<GroupsPage />} />
+          <Route path="/settlements" element={<SettlementsPage />} />
+          <Route path="/expenses" element = {<ExpensesPage />} />
           <Route path="/groups/:groupId" element={<GroupDetailsPage />} /> 
 
           <Route path="/groups/:groupId/expenses/new" element={< AddExpensePage />} />
           <Route path="/groups/:groupId/expenses/:expenseId/edit" element={<AddExpensePage />} />
           <Route path="/groups/:groupId/expenses/:expenseId" element={<ExpenseDetailsPage />} />
 
-          <Route path="/settlements" element={<SettlementsPage />} />
 
           <Route path="/settings" element={<Placeholder title="Settings" />} />
         </Route>

@@ -4,10 +4,10 @@ import { useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 
 import { getExpenseDetails, deleteExpense} from "../../services/expensesApi.js";
+import { formatLongDate } from "../../utils/formatDate.js";
 
 import Button from "../../components/ui/Button";
 import Card from "../../components/ui/Card";
-// import Badge from "../../components/ui/Badge";
 
 function formatAmount(amountMinor, currency) {
   return new Intl.NumberFormat("en-IN", {
@@ -141,13 +141,7 @@ function ExpenseDetailsPage() {
               </p>
 
               <p className="text-sm font-medium text-text-primary mt-1">
-                {new Date(
-                  expense.expense_date
-                ).toLocaleDateString("en-IN", {
-                  day: "numeric",
-                  month: "long",
-                  year: "numeric",
-                })}
+                {formatLongDate(expense.expense_date)}
               </p>
             </div>
 

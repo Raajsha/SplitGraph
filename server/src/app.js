@@ -10,6 +10,7 @@ import expenseRoutes from './routes/expenseRoutes.js';
 import settlementRoutes from './routes/settlementRoutes.js';
 import dashboardRoutes from './routes/dashboardRoutes.js';
 import globalSettlementRoutes from './routes/globalSettlementRoutes.js';
+import globalExpenseRoutes from './routes/globalExpenseRoutes.js';
 
 const app = express();
 
@@ -68,6 +69,7 @@ app.use('/api/groups', groupRoutes);
 app.use('/api/groups/:groupId/expenses', expenseRoutes);
 app.use("/api/groups/:groupId/settlements", settlementRoutes);
 app.use('/api/settlements', globalSettlementRoutes);
+app.use('/api/expenses', globalExpenseRoutes);
 
 app.get("/api/auth/me", authenticateToken, (req,res) => {
     res.status(200).json({

@@ -11,6 +11,7 @@ import Button from "../../components/ui/Button";
 import Card from "../../components/ui/Card";
 import Input from "../../components/ui/Input";
 import Badge from "../../components/ui/Badge";
+import { formatDate } from "../../utils/formatDate.js";
 
 function GroupsPage() {
   const queryClient = useQueryClient();
@@ -270,7 +271,7 @@ function GroupsPage() {
 
                     <p className="text-xs text-text-secondary mt-1">
                       {group.base_currency} · Created{" "}
-                      {new Date(group.created_at).toLocaleDateString("en-IN")}
+                      {formatDate(group.created_at)}
                     </p>
                   </div>
 

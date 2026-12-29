@@ -11,20 +11,13 @@ import { useAuth } from "../../context/AuthContext.jsx";
 import GroupSettlements from "./GroupSettlements.jsx";
 import { useGroupSocket } from "../../hooks/useGroupSocket.js";
 
+import formatCurrency from "../../utils/formatCurrency.js";
+import { formatDate } from "../../utils/formatDate.js";
+
 import Card from "../../components/ui/Card";
 import Button from "../../components/ui/Button";
 import Badge from "../../components/ui/Badge";
 import Input from "../../components/ui/Input";
-
-function formatCurrency(amountMinor, currency) {
-  const amount = Number(amountMinor) / 100;
-
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency,
-    maximumFractionDigits: 2,
-  }).format(amount);
-}
 
 function GroupDetailsPage() {
   const { groupId } = useParams();
@@ -560,9 +553,7 @@ function GroupDetailsPage() {
                   </p>
 
                   <p className="text-xs text-text-tertiary mt-1">
-                    {new Date(
-                      expense.expense_date
-                    ).toLocaleDateString("en-IN")}
+                    {formatDate(expense.expense_date)}
                   </p>
                 </div>
 

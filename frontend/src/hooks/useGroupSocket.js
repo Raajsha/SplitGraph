@@ -47,6 +47,9 @@ export function useGroupSocket(groupId) {
       queryClient.invalidateQueries({
         queryKey: ["global-settlements"],
       });
+      queryClient.invalidateQueries({
+        queryKey: ["global-expenses"],
+      }); 
     };
 
     const joinGroup = () => {

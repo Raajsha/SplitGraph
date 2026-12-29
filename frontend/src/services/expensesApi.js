@@ -46,3 +46,9 @@ export const deleteExpense = async (groupId, expenseId) => {
 
   return response.data.data;
 };
+
+export const getGlobalExpenses = async () => {
+  const response = await api.get("/expenses");
+
+  return response.data.data;
+};

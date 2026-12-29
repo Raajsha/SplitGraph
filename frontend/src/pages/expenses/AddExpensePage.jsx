@@ -157,6 +157,9 @@ function AddExpensePage() {
       queryClient.invalidateQueries({
         queryKey: ["dashboard"],
       }),
+      queryClient.invalidateQueries({
+        queryKey: ["global-expenses"],
+      })
     ]);
   };
 

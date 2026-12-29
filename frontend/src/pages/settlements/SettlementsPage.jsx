@@ -7,30 +7,12 @@ import {
   Clock3,
 } from "lucide-react";
 
-import {
-  getGlobalSettlements,
-} from "../../services/settlementsApi.js";
+import { getGlobalSettlements } from "../../services/settlementsApi.js";
+import formatCurrency from "../../utils/formatCurrency.js";
+import { formatDateTime } from "../../utils/formatDate.js";
 
 import Card from "../../components/ui/Card";
 import Button from "../../components/ui/Button";
-
-function formatCurrency(amountMinor, currency) {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: currency.trim(),
-    maximumFractionDigits: 2,
-  }).format(Number(amountMinor) / 100);
-}
-
-function formatDate(value) {
-  return new Date(value).toLocaleString("en-IN", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
 
 function SettlementPlanItem({ item }) {
   return (
@@ -47,7 +29,6 @@ function SettlementPlanItem({ item }) {
           className="inline-flex items-center gap-1 text-xs text-accent mt-1 hover:underline"
         >
           {item.group_name}
-          <ArrowRight size={12} />
         </Link>
       </div>
 
@@ -80,12 +61,11 @@ function SettlementHistoryItem({ item }) {
           className="inline-flex items-center gap-1 text-xs text-accent mt-1 hover:underline"
         >
           {item.group_name}
-          <ArrowRight size={12} />
         </Link>
 
         <p className="text-xs text-text-tertiary mt-1">
           Recorded by {item.created_by_name} ·{" "}
-          {formatDate(item.settled_at)}
+          {formatDateTime(item.settled_at)}
         </p>
       </div>
 

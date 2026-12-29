@@ -5,23 +5,13 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 
-import {
-  getSettlementPlan,
-  getGroupSettlements,
-  createGroupSettlement,
-} from "../../services/groupsApi.js";
+import { getSettlementPlan, getGroupSettlements, createGroupSettlement } from "../../services/groupsApi.js";
+import formatCurrency from "../../utils/formatCurrency.js";
+import { formatDateTime } from "../../utils/formatDate.js";
 
 import Card from "../../components/ui/Card";
 import Button from "../../components//ui/Button";
 import Input from "../../components/ui/Input";
-
-function formatCurrency(amountMinor, currency) {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency,
-    maximumFractionDigits: 2,
-  }).format(Number(amountMinor) / 100);
-}
 
 // Convert a decimal amount into paise without floating-point arithmetic.
 function convertToMinorUnits(value) {
@@ -379,9 +369,7 @@ function GroupSettlements({
                     </p>
 
                     <p className="text-xs text-text-tertiary mt-1">
-                      {new Date(
-                        settlement.settled_at
-                      ).toLocaleString("en-IN")}
+                      {formatDateTime(settlement.settled_at)}
                     </p>
                   </div>
 

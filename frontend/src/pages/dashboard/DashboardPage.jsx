@@ -6,35 +6,8 @@ import { ArrowDownLeft, ArrowUpRight, Users, ReceiptText, ArrowRight, Plus } fro
 import { getDashboardData } from "../../services/dashboardApi.js";
 import Button from "../../components/ui/Button";
 import Card from "../../components/ui/Card";
-
-function formatCurrency(amountMinor, currency) {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency,
-  }).format(Number(amountMinor) / 100);
-}
-
-function formatDate(value) {
-  const date = new Date(value);
-  const now = new Date();
-
-  const isToday = date.toDateString() === now.toDateString();
-
-  const yesterday = new Date(now);
-  yesterday.setDate(now.getDate() - 1);
-
-  const isYesterday =
-    date.toDateString() === yesterday.toDateString();
-
-  if (isToday) return "Today";
-  if (isYesterday) return "Yesterday";
-
-  return date.toLocaleDateString("en-IN", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
-}
+import formatCurrency from "../../utils/formatCurrency.js";
+import { formatRelativeDate } from "../../utils/formatDate.js";
 
 function SummaryCard({ title, amount, currency, positive }) {
   return (
@@ -147,7 +120,7 @@ function ActivityItem({ activity }) {
 
         <p className="text-xs text-text-secondary mt-1 truncate">
           {activity.group_name} · {description} ·{" "}
-          {formatDate(activity.occurred_at)}
+          {formatRelativeDate(activity.occurred_at)}
         </p>
       </div>
 
