@@ -160,6 +160,37 @@ export const getDashboardData = async (userId) => {
      [userId]
   );
 
+    const monthlySpendingResult = await pool.query(
+    `SELECT
+       TO_CHAR(
+         DATE_TRUNC('month', e.expense_date),
+         'YYYY-MM'
+       ) AS month,
+       e.currency,
+       SUM(es.amount_minor)::TEXT AS amount_minor
+     FROM expenses e
+     INNER JOIN expense_splits es
+       ON es.expense_id = e.id
+     WHERE es.user_id = $1
+       AND e.expense_date >=
+           DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '5 months'
+       AND e.expense_date <
+           DATE_TRUNC('month', CURRENT_DATE) + INTERVAL '1 month'
+       AND EXISTS (
+         SELECT 1
+         FROM group_members gm
+         WHERE gm.group_id = e.group_id
+           AND gm.user_id = $1
+           AND gm.left_at IS NULL
+       )
+     GROUP BY
+       DATE_TRUNC('month', e.expense_date),
+       e.currency
+     ORDER BY
+       e.currency ASC,
+       DATE_TRUNC('month', e.expense_date) ASC`,
+    [userId]
+  );
   const activityResult = await pool.query(
     `WITH active_groups AS (
        SELECT g.id, g.name
@@ -223,6 +254,7 @@ export const getDashboardData = async (userId) => {
     groups,
     activities: activityResult.rows,
     category_spending: categorySpendingResult.rows,
+    monthly_spending : monthlySpendingResult.rows,
     active_group_count: new Set(
       groups.map((group) => group.group_id)
     ).size,
