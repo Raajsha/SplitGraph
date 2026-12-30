@@ -3,7 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { ArrowDownLeft, ArrowUpRight, Users, ReceiptText, ArrowRight, Plus } from "lucide-react";
 
-import { getDashboardData } from "../../services/dashboardApi.js";
+import { getDashboardData} from "../../services/dashboardApi.js";
+import MonthlySpending from "./monthlySpending.jsx";
 import Button from "../../components/ui/Button";
 import Card from "../../components/ui/Card";
 import formatCurrency from "../../utils/formatCurrency.js";
@@ -192,128 +193,6 @@ function CategorySpending({ spending }) {
   );
 }
 
-function MonthlySpending({ spending }) {
-  const currencyGroups = spending.reduce((groups, item) => {
-    const currency = item.currency.trim();
-
-    if (!groups[currency]) {
-      groups[currency] = [];
-    }
-
-    groups[currency].push(item);
-
-    return groups;
-  }, {});
-
-  const currencies = Object.keys(currencyGroups);
-
-  const months = Array.from({ length: 6 }, (_, index) => {
-    const date = new Date();
-    date.setDate(1);
-    date.setMonth(date.getMonth() - (5 - index));
-
-    const key = [
-      date.getFullYear(),
-      String(date.getMonth() + 1).padStart(2, "0"),
-    ].join("-");
-
-    return {
-      key,
-      label: date.toLocaleDateString("en-IN", {
-        month: "short",
-      }),
-    };
-  });
-
-  if (currencies.length === 0) {
-    return (
-      <Card title="Monthly spending">
-        <div className="py-8 text-center">
-          <p className="text-sm text-text-secondary">
-            Your monthly spending will appear here once you add expenses.
-          </p>
-        </div>
-      </Card>
-    );
-  }
-
-  return (
-    <Card title="Monthly spending">
-      <div className="space-y-8">
-        {currencies.map((currency) => {
-          const monthlyData = currencyGroups[currency];
-
-          const spendingByMonth = new Map(
-            monthlyData.map((item) => [
-              item.month,
-              Number(item.amount_minor),
-            ])
-          );
-
-          const values = months.map(
-            (month) => spendingByMonth.get(month.key) || 0
-          );
-
-          const maximum = Math.max(...values, 0);
-
-          const total = values.reduce(
-            (sum, amount) => sum + amount,
-            0
-          );
-
-          return (
-            <div key={currency}>
-              <div className="flex items-center justify-between mb-5">
-                <p className="text-xs font-semibold uppercase tracking-wider text-text-tertiary">
-                  {currency}
-                </p>
-
-                <p className="text-sm font-semibold text-text-primary">
-                  {formatCurrency(total, currency)}
-                </p>
-              </div>
-
-              <div className="grid grid-cols-6 gap-2 sm:gap-4">
-                {months.map((month, index) => {
-                  const amount = values[index];
-
-                  const height =
-                    maximum > 0 ? (amount / maximum) * 100 : 0;
-
-                  return (
-                    <div
-                      key={month.key}
-                      className="min-w-0 flex flex-col items-center"
-                    >
-                      <p className="text-xs text-text-secondary mb-2 text-center">
-                        {formatCurrency(amount, currency)}
-                      </p>
-
-                      <div className="w-full h-28 flex items-end justify-center">
-                        <div
-                          className="w-full max-w-10 rounded-t-md bg-accent transition-all duration-300"
-                          style={{
-                            height: `${height}%`,
-                            minHeight: amount > 0 ? "4px" : "0px",
-                          }}
-                        />
-                      </div>
-
-                      <p className="text-xs text-text-tertiary mt-2">
-                        {month.label}
-                      </p>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </Card>
-  );
-}
-
 function ActivityItem({ activity }) {
   const isSettlement = activity.type === "settlement";
 
@@ -405,7 +284,6 @@ function DashboardPage() {
   const groups = data?.groups || [];
   const activities = data?.activities || [];
   const categorySpending = data?.category_spending || [];
-  const monthlySpending = data?.monthly_spending || [];
 
   return (
     <div className="max-w-6xl mx-auto space-y-8">
@@ -494,7 +372,7 @@ function DashboardPage() {
 
       <CategorySpending spending={categorySpending} />
 
-      <MonthlySpending spending={monthlySpending} />
+      <MonthlySpending />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <section>
