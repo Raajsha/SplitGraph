@@ -135,6 +135,31 @@ export const getDashboardData = async (userId) => {
     you_are_owed_minor: item.you_are_owed_minor.toString(),
   }));
 
+  const categorySpendingResult = await pool.query(
+    `SELECT
+       COALESCE(e.category, 'Other') AS category,
+       e.currency,
+       SUM(es.amount_minor)::TEXT AS amount_minor
+     FROM expenses e
+     INNER JOIN expense_splits es
+       ON es.expense_id = e.id
+     INNER JOIN group_members gm
+       ON gm.group_id = e.group_id
+       AND gm.user_id = es.user_id
+       AND gm.left_at IS NULL
+     WHERE es.user_id = $1
+       AND EXISTS (
+         SELECT 1
+         FROM group_members active_member
+         WHERE active_member.group_id = e.group_id
+           AND active_member.user_id = $1
+           AND active_member.left_at IS NULL
+       )
+     GROUP BY COALESCE(e.category, 'Other'), e.currency
+     ORDER BY e.currency ASC, SUM(es.amount_minor) DESC`,
+     [userId]
+  );
+
   const activityResult = await pool.query(
     `WITH active_groups AS (
        SELECT g.id, g.name
@@ -193,10 +218,11 @@ export const getDashboardData = async (userId) => {
     [userId]
   );
 
-  return {
+    return {
     summary,
     groups,
     activities: activityResult.rows,
+    category_spending: categorySpendingResult.rows,
     active_group_count: new Set(
       groups.map((group) => group.group_id)
     ).size,

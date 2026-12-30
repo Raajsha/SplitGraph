@@ -92,6 +92,107 @@ function GroupBalance({ group }) {
   );
 }
 
+function CategorySpending({ spending }) {
+  const currencyGroups = spending.reduce((groups, item) => {
+    const currency = item.currency.trim();
+
+    if (!groups[currency]) {
+      groups[currency] = [];
+    }
+
+    groups[currency].push(item);
+
+    return groups;
+  }, {});
+
+  const currencies = Object.keys(currencyGroups);
+
+  if (currencies.length === 0) {
+    return (
+      <Card title="Spending by category">
+        <div className="py-8 text-center">
+          <ReceiptText
+            size={24}
+            className="mx-auto text-text-tertiary"
+          />
+
+          <p className="text-sm text-text-secondary mt-3">
+            Your category spending will appear here once you add expenses.
+          </p>
+        </div>
+      </Card>
+    );
+  }
+
+  return (
+    <Card title="Spending by category">
+      <div className="space-y-6">
+        {currencies.map((currency) => {
+          const items = currencyGroups[currency];
+
+          const total = items.reduce(
+            (sum, item) => sum + Number(item.amount_minor),
+            0
+          );
+
+          return (
+            <div key={currency}>
+              <div className="flex items-center justify-between mb-4">
+                <p className="text-xs font-semibold uppercase tracking-wider text-text-tertiary">
+                  {currency}
+                </p>
+
+                <p className="text-sm font-semibold text-text-primary">
+                  {formatCurrency(total, currency)}
+                </p>
+              </div>
+
+              <div className="space-y-5">
+                {items.map((item) => {
+                  const amount = Number(item.amount_minor);
+
+                  const percentage = total > 0
+                    ? (amount / total) * 100
+                    : 0;
+
+                  return (
+                    <div key={`${currency}-${item.category}`}>
+                      <div className="flex items-center justify-between gap-3 mb-2">
+                        <p className="text-sm font-medium text-text-primary">
+                          {item.category}
+                        </p>
+
+                        <div className="text-right shrink-0">
+                          <p className="text-sm font-medium text-text-primary">
+                            {formatCurrency(amount, currency)}
+                          </p>
+
+                          <p className="text-xs text-text-tertiary mt-1">
+                            {percentage.toFixed(1)}%
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="h-2 rounded-full bg-surface-muted overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-accent transition-all duration-300"
+                          style={{
+                            width: `${percentage}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </Card>
+  );
+}
+
 function ActivityItem({ activity }) {
   const isSettlement = activity.type === "settlement";
 
@@ -129,8 +230,6 @@ function ActivityItem({ activity }) {
           </p>
         )}
       </div>
-
-
 
       <p className="text-sm font-semibold text-text-primary shrink-0">
         {formatCurrency(
@@ -184,6 +283,7 @@ function DashboardPage() {
   const summary = data?.summary || [];
   const groups = data?.groups || [];
   const activities = data?.activities || [];
+  const categorySpending = data?.category_spending || [];
 
   return (
     <div className="max-w-6xl mx-auto space-y-8">
@@ -269,6 +369,8 @@ function DashboardPage() {
           </p>
         </Card>
       </section>
+
+      <CategorySpending spending={categorySpending} />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <section>
