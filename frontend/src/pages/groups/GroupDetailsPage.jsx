@@ -505,6 +505,7 @@ function GroupDetailsPage() {
         groupId={groupId}
         members={members}
         balances={balances}
+        baseCurrency = {group.base_currency || "INR"} 
       />
       
       {/* Expense history */}

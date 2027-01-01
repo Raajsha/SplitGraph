@@ -21,6 +21,11 @@ const amountSchema = z.number()
 const currencySchema = z.string()
   .regex(/^[A-Za-z]{3}$/);
 
+const manualFxRateSchema = z.string()
+  .trim()
+  .regex(/^\d+(\.\d+)?$/, "Enter a valid positive exchange rate")
+  .optional();
+
 const categorySchema = z.enum([
   "Food",
   "Groceries",
@@ -45,6 +50,7 @@ const commonFields = {
   currency: currencySchema.default("INR"),
   paidBy: uuidSchema,
   category: categorySchema.default("Other"),
+  manualFxRate: manualFxRateSchema,
 };
 
 const equalSplitSchema = z.object({
@@ -75,6 +81,7 @@ const patchExpenseSchema = z.object({
   currency: currencySchema.optional(),
   paidBy: uuidSchema.optional(),
   category: categorySchema.optional(),
+  manualFxRate: manualFxRateSchema,
 
   participantIds: z.array(uuidSchema).min(1).max(100).optional(),
 

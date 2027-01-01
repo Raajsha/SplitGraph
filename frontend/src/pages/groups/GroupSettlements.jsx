@@ -6,43 +6,24 @@ import {
 } from "@tanstack/react-query";
 
 import { getSettlementPlan, getGroupSettlements, createGroupSettlement } from "../../services/groupsApi.js";
-import formatCurrency from "../../utils/formatCurrency.js";
+import formatCurrency, {getCurrencyExponent, toMinorUnits} from "../../utils/formatCurrency.js";
 import { formatDateTime } from "../../utils/formatDate.js";
 
 import Card from "../../components/ui/Card";
 import Button from "../../components//ui/Button";
 import Input from "../../components/ui/Input";
 
-// Convert a decimal amount into paise without floating-point arithmetic.
-function convertToMinorUnits(value) {
-  const trimmed = value.trim();
-
-  if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) {
-    return null;
-  }
-
-  const [whole, fraction = ""] = trimmed.split(".");
-  const minor = BigInt(whole) * 100n +
-    BigInt((fraction + "00").slice(0, 2));
-
-  if (minor <= 0n) {
-    return null;
-  }
-
-  return minor.toString();
-}
-
 function GroupSettlements({
   groupId,
   members,
   balances,
+  baseCurrency = "INR"
 }) {
   const queryClient = useQueryClient();
 
   const [fromUserId, setFromUserId] = useState("");
   const [toUserId, setToUserId] = useState("");
   const [amount, setAmount] = useState("");
-  const [currency, setCurrency] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const [formError, setFormError] = useState("");
 
@@ -67,15 +48,9 @@ function GroupSettlements({
         : `${member.name} (left group)`,
     };
   });
-
-  const currencies = [
-    ...new Set(
-      balances.map((balance) => balance.currency.trim())
-    ),
-  ];
-
-  const selectedCurrency = currency || currencies[0] || "INR";
-
+  const currency = baseCurrency;
+  const currencyExponent = getCurrencyExponent(currency);
+  const amountStep = 1 / (10 ** currencyExponent);
   const settlementMutation = useMutation({
     mutationFn: (data) =>
       createGroupSettlement(groupId, data),
@@ -123,10 +98,12 @@ function GroupSettlements({
       return;
     }
 
-    const amountMinor = convertToMinorUnits(amount);
+    const amountMinor = toMinorUnits(amount, currency);
 
     if (!amountMinor) {
-      setFormError("Enter a valid amount greater than zero (up to 2 decimal places).");
+      setFormError(
+        `Enter a valid amount greater than zero with up to ${currencyExponent} decimal places.`
+      );
       return;
     }
 
@@ -138,8 +115,8 @@ function GroupSettlements({
     settlementMutation.mutate({
       fromUserId,
       toUserId,
-      amountMinor,
-      currency: selectedCurrency,
+      amountMinor : String(amountMinor),
+      currency
     });
   };
 
@@ -258,36 +235,24 @@ function GroupSettlements({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Input
               id="settlement-amount"
-              label="Amount"
+              label={`Amount (${currency})`}
               type="number"
-              min="0.01"
-              step="0.01"
-              placeholder="0.00"
+              min={amountStep}
+              step={amountStep}
+              placeholder={currencyExponent === 0 ? "0" : "0.00"}
               value={amount}
               onChange={(event) => setAmount(event.target.value)}
               required
             />
 
             <div>
-              <label
-                htmlFor="settlement-currency"
-                className="block text-sm font-medium text-text-primary mb-1.5"
-              >
-                Currency
+              <label className="block text-sm font-medium text-text-primary mb-1.5">
+                Settlement currency
               </label>
 
-              <select
-                id="settlement-currency"
-                value={selectedCurrency}
-                onChange={(event) => setCurrency(event.target.value)}
-                className="w-full px-3.5 py-2.5 text-sm text-text-primary bg-surface border border-border rounded-control outline-none focus:border-accent"
-              >
-                {currencies.map((code) => (
-                  <option key={code} value={code}>
-                    {code}
-                  </option>
-                ))}
-              </select>
+              <div className="w-full px-3.5 py-2.5 text-sm text-text-primary bg-surface-muted border border-border rounded-control">
+                {currency}
+              </div>
             </div>
           </div>
 

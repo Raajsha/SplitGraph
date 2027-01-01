@@ -5,16 +5,10 @@ import { ArrowLeft } from "lucide-react";
 
 import { getExpenseDetails, deleteExpense} from "../../services/expensesApi.js";
 import { formatLongDate } from "../../utils/formatDate.js";
+import formatCurrency from "../../utils/formatCurrency.js";
 
 import Button from "../../components/ui/Button";
 import Card from "../../components/ui/Card";
-
-function formatAmount(amountMinor, currency) {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency,
-  }).format(Number(amountMinor) / 100);
-}
 
 function ExpenseDetailsPage() {
   const { groupId, expenseId } = useParams();
@@ -116,7 +110,7 @@ function ExpenseDetailsPage() {
             </p>
 
             <h2 className="text-3xl font-semibold text-text-primary mt-1">
-              {formatAmount(
+              {formatCurrency(
                 expense.amount_minor,
                 expense.currency
               )}
@@ -179,8 +173,8 @@ function ExpenseDetailsPage() {
               </div>
 
               <p className="text-sm font-semibold text-text-primary">
-                {formatAmount(
-                  split.amount_minor,
+                {formatCurrency(
+                  expense.amount_minor,
                   expense.currency
                 )}
               </p>

@@ -1,38 +1,26 @@
-
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
 
 import { getGroupDetails } from "../../services/groupsApi.js";
-import { createExpense, getExpenseDetails, updateExpense } from "../../services/expensesApi.js";
+import { createExpense, getExpenseDetails, updateExpense} from "../../services/expensesApi.js";
 import { useAuth } from "../../context/AuthContext.jsx";
 import { EXPENSE_CATEGORIES } from "../../utils/expenseCategories.js";
+import formatCurrency , {getCurrencyExponent, toMinorUnits} from "../../utils/formatCurrency.js";
 
 import Button from "../../components/ui/Button";
 import Card from "../../components/ui/Card";
 import Input from "../../components/ui/Input";
 
-function toMinorUnits(value) {
-  const cleaned = String(value).trim();
+const CURRENCIES = [
+  "INR", "USD", "EUR", "GBP", "CAD", "AUD",
+  "JPY", "SGD", "AED", "CHF", "NZD", "KWD",
+];
 
-  if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) {
-    return null;
-  }
-
-  const [whole, decimal = ""] = cleaned.split(".");
-  const minor = BigInt(whole) * 100n +
-    BigInt(decimal.padEnd(2, "0"));
-
-  if (minor <= 0n || minor > BigInt(Number.MAX_SAFE_INTEGER)) {
-    return null;
-  }
-
-  return Number(minor);
-}
-
-function formatAmount(minor) {
-  return (Number(minor) / 100).toFixed(2);
+function formatAmountInput(minor, currency) {
+  const exponent = getCurrencyExponent(currency);
+  return (Number(minor) / (10 ** exponent)).toFixed(exponent);
 }
 
 function normalizeSplits(splits) {
@@ -64,12 +52,17 @@ function AddExpensePage() {
 
   const [description, setDescription] = useState("");
   const [amount, setAmount] = useState("");
+  const [currency, setCurrency] = useState("INR");
   const [paidBy, setPaidBy] = useState(user?.id || "");
   const [splitType, setSplitType] = useState("equal");
   const [participantIds, setParticipantIds] = useState([]);
   const [customSplits, setCustomSplits] = useState({});
-  const [error, setError] = useState("");
   const [category, setCategory] = useState("Other");
+
+  const [error, setError] = useState("");
+  const [manualRateRequired, setManualRateRequired] = useState(false);
+  const [manualFxRate, setManualFxRate] = useState("");
+
   const groupQuery = useQuery({
     queryKey: ["group", groupId],
     queryFn: () => getGroupDetails(groupId),
@@ -87,19 +80,31 @@ function AddExpensePage() {
 
   const expenseResponse = expenseQuery.data;
   const existingExpense = expenseResponse?.expense || expenseResponse;
-
   const existingSplits = existingExpense?.splits || expenseResponse?.splits || [];
 
-  const currency = existingExpense?.currency || group.base_currency || "INR";
+  const baseCurrency = group.base_currency || "INR";
+  const currencyExponent = getCurrencyExponent(currency);
+  const amountStep = 1 / (10 ** currencyExponent);
+  const amountMinor = toMinorUnits(amount, currency);
 
-  // Populate the form when editing an existing expense.
+  useEffect(() => {
+    if (!group.base_currency) return;
+
+    if (!isEditing) {
+      setCurrency(group.base_currency);
+    }
+  }, [group.base_currency, isEditing]);
+
   useEffect(() => {
     if (!isEditing || !existingExpense || !existingSplits.length) {
       return;
     }
 
+    const storedCurrency = existingExpense.currency || baseCurrency;
+
     setDescription(existingExpense.description || "");
-    setAmount(formatAmount(existingExpense.amount_minor));
+    setCurrency(storedCurrency);
+    setAmount(formatAmountInput(existingExpense.amount_minor, storedCurrency));
     setPaidBy(existingExpense.paid_by);
     setCategory(existingExpense.category || "Other");
 
@@ -110,16 +115,15 @@ function AddExpensePage() {
     const splitValues = {};
 
     splits.forEach((split) => {
-      splitValues[split.userId] = formatAmount(split.amountMinor);
+      splitValues[split.userId] = formatAmountInput(
+        split.amountMinor,
+        storedCurrency
+      );
     });
 
     setCustomSplits(splitValues);
-
-    // Preserve the actual stored shares.
     setSplitType("unequal");
-  }, [isEditing, existingExpense, existingSplits]);
-
-  const totalMinor = toMinorUnits(amount);
+  }, [isEditing, existingExpense, existingSplits, baseCurrency]);
 
   const selectedMembers = members.filter((member) =>
     participantIds.includes(member.user_id || member.id)
@@ -127,77 +131,68 @@ function AddExpensePage() {
 
   const customTotal = selectedMembers.reduce((total, member) => {
     const memberId = member.user_id || member.id;
-    const minor = toMinorUnits(customSplits[memberId] || "0");
+    const minor = toMinorUnits(customSplits[memberId] || "0", currency);
 
     return total + (minor || 0);
   }, 0);
 
   const invalidateExpenseQueries = async () => {
     await Promise.all([
-      queryClient.invalidateQueries({
-        queryKey: ["group-expenses", groupId],
-      }),
-      queryClient.invalidateQueries({
-        queryKey: ["group-balances", groupId],
-      }),
-      queryClient.invalidateQueries({
-        queryKey: ["settlement-plan", groupId],
-      }),
-      queryClient.invalidateQueries({
-        queryKey: ["groups"],
-      }),
-      queryClient.invalidateQueries({
-        queryKey: ["expense", groupId, expenseId],
-      }),
-      queryClient.invalidateQueries({
-        queryKey: ["dashboard"],
-      }),
-      queryClient.invalidateQueries({
-        queryKey: ["global-expenses"],
-      })
+      queryClient.invalidateQueries({ queryKey: ["group-expenses", groupId] }),
+      queryClient.invalidateQueries({ queryKey: ["group-balances", groupId] }),
+      queryClient.invalidateQueries({ queryKey: ["settlement-plan", groupId] }),
+      queryClient.invalidateQueries({ queryKey: ["group-settlement-plan", groupId] }),
+      queryClient.invalidateQueries({ queryKey: ["group-settlements", groupId] }),
+      queryClient.invalidateQueries({ queryKey: ["groups"] }),
+      queryClient.invalidateQueries({ queryKey: ["expense", groupId, expenseId] }),
+      queryClient.invalidateQueries({ queryKey: ["expense-details", groupId, expenseId] }),
+      queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
+      queryClient.invalidateQueries({ queryKey: ["global-expenses"] }),
+      queryClient.invalidateQueries({ queryKey: ["global-settlements"] }),
     ]);
   };
 
-  const createMutation = useMutation({
-    mutationFn: (expenseData) =>
-      createExpense(groupId, expenseData),
+  const handleSaveSuccess = async () => {
+    await invalidateExpenseQueries();
 
-    onSuccess: async () => {
-      await invalidateExpenseQueries();
-      navigate(`/groups/${groupId}`, { replace: true });
-    },
+    navigate(
+      isEditing
+        ? `/groups/${groupId}/expenses/${expenseId}`
+        : `/groups/${groupId}`,
+      { replace: true }
+    );
+  };
 
-    onError: (error) => {
+  const handleSaveError = (mutationError) => {
+    const response = mutationError.response?.data;
+
+    if (response?.code === "FX_RATE_REQUIRED") {
+      setManualRateRequired(true);
       setError(
-        error.response?.data?.message ||
-        "Unable to create this expense. Please try again."
+        `An exchange rate could not be obtained automatically. Enter the rate to convert ${currency} into ${baseCurrency}.`
       );
-    },
+      return;
+    }
+
+    setError(
+      response?.message ||
+      "Unable to save this expense. Please try again."
+    );
+  };
+
+  const createMutation = useMutation({
+    mutationFn: (expenseData) => createExpense(groupId, expenseData),
+    onSuccess: handleSaveSuccess,
+    onError: handleSaveError,
   });
 
   const updateMutation = useMutation({
-    mutationFn: (changes) =>
-      updateExpense(groupId, expenseId, changes),
-
-    onSuccess: async () => {
-      await invalidateExpenseQueries();
-
-      navigate(
-        `/groups/${groupId}/expenses/${expenseId}`,
-        { replace: true }
-      );
-    },
-
-    onError: (error) => {
-      setError(
-        error.response?.data?.message ||
-        "Unable to update this expense. Please try again."
-      );
-    },
+    mutationFn: (changes) => updateExpense(groupId, expenseId, changes),
+    onSuccess: handleSaveSuccess,
+    onError: handleSaveError,
   });
 
-  const isSaving =
-    createMutation.isPending || updateMutation.isPending;
+  const isSaving = createMutation.isPending || updateMutation.isPending;
 
   const toggleParticipant = (memberId) => {
     setParticipantIds((current) =>
@@ -218,8 +213,6 @@ function AddExpensePage() {
     event.preventDefault();
     setError("");
 
-    const amountMinor = toMinorUnits(amount);
-
     if (!description.trim()) {
       setError("Please enter an expense description.");
       return;
@@ -227,7 +220,7 @@ function AddExpensePage() {
 
     if (!amountMinor) {
       setError(
-        "Enter a valid amount greater than zero, with up to two decimal places."
+        `Enter a valid amount greater than zero with up to ${currencyExponent} decimal places.`
       );
       return;
     }
@@ -240,6 +233,15 @@ function AddExpensePage() {
     if (participantIds.length === 0) {
       setError("Select at least one participant.");
       return;
+    }
+
+    if (manualRateRequired) {
+      const rate = Number(manualFxRate);
+
+      if (!manualFxRate.trim() || !Number.isFinite(rate) || rate <= 0) {
+        setError("Enter a valid positive exchange rate.");
+        return;
+      }
     }
 
     let expenseData;
@@ -261,15 +263,14 @@ function AddExpensePage() {
         return {
           userId: memberId,
           amountMinor: toMinorUnits(
-            customSplits[memberId] || ""
+            customSplits[memberId] || "",
+            currency
           ),
         };
       });
 
       if (splits.some((split) => !split.amountMinor)) {
-        setError(
-          "Enter a valid positive amount for every selected participant."
-        );
+        setError("Enter a valid positive amount for every selected participant.");
         return;
       }
 
@@ -280,7 +281,7 @@ function AddExpensePage() {
 
       if (splitTotal !== amountMinor) {
         setError(
-          `The split amounts must add up to ${formatAmount(amountMinor)} ${currency}. Currently they add up to ${formatAmount(splitTotal)} ${currency}.`
+          `The split amounts must add up to ${formatCurrency(amountMinor, currency)}.`
         );
         return;
       }
@@ -296,13 +297,15 @@ function AddExpensePage() {
       };
     }
 
-    // Creating a new expense uses the original POST request.
+    if (manualRateRequired) {
+      expenseData.manualFxRate = manualFxRate.trim();
+    }
+
     if (!isEditing) {
       createMutation.mutate(expenseData);
       return;
     }
 
-    // Editing sends only fields that have actually changed.
     const changes = {};
 
     if (expenseData.description !== existingExpense.description) {
@@ -313,20 +316,23 @@ function AddExpensePage() {
       changes.amountMinor = amountMinor;
     }
 
+    if (currency !== existingExpense.currency) {
+      changes.currency = currency;
+    }
+
     if (paidBy !== existingExpense.paid_by) {
       changes.paidBy = paidBy;
     }
 
-    if(category != existingExpense.category || "Other") {
+    if (category !== (existingExpense.category || "Other")) {
       changes.category = category;
     }
 
     const oldSplits = normalizeSplits(existingSplits);
 
-    const newSplits =
-      splitType === "equal"
-        ? calculateEqualSplits(amountMinor, participantIds)
-        : normalizeSplits(expenseData.splits);
+    const newSplits = splitType === "equal"
+      ? calculateEqualSplits(amountMinor, participantIds)
+      : normalizeSplits(expenseData.splits);
 
     if (JSON.stringify(oldSplits) !== JSON.stringify(newSplits)) {
       if (splitType === "equal") {
@@ -334,6 +340,10 @@ function AddExpensePage() {
       } else {
         changes.splits = newSplits;
       }
+    }
+
+    if (manualRateRequired) {
+      changes.manualFxRate = manualFxRate.trim();
     }
 
     if (Object.keys(changes).length === 0) {
@@ -369,9 +379,30 @@ function AddExpensePage() {
     );
   }
 
+  const manualRate = Number(manualFxRate);
+  const baseExponent = getCurrencyExponent(baseCurrency);
+
+  const convertedPreview =
+    manualRateRequired &&
+    amountMinor &&
+    Number.isFinite(manualRate) &&
+    manualRate > 0
+      ? Math.round(
+          (amountMinor / (10 ** currencyExponent)) *
+          manualRate *
+          (10 ** baseExponent)
+        )
+      : null;
+
+  const existingRatePreview =
+    isEditing &&
+    currency === existingExpense?.currency &&
+    existingExpense?.fx_rate
+      ? Number(existingExpense.fx_rate)
+      : null;
+
   return (
     <div className="max-w-3xl mx-auto space-y-6">
-
       <button
         type="button"
         onClick={() =>
@@ -401,32 +432,78 @@ function AddExpensePage() {
 
       <Card>
         <form onSubmit={handleSubmit} className="space-y-6">
+          <Input
+            id="description"
+            label="Expense description"
+            placeholder="e.g. Dinner, groceries, hotel"
+            value={description}
+            onChange={(event) => setDescription(event.target.value)}
+            required
+            maxLength={255}
+          />
 
-          <div>
-            <Input
-              id="description"
-              label="Expense description"
-              placeholder="e.g. Dinner, groceries, hotel"
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-              required
-              maxLength={255}
-            />
-          </div>
-
-          <div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Input
               id="amount"
               label={`Total amount (${currency})`}
               type="number"
-              placeholder="0.00"
-              min="0.01"
-              step="0.01"
+              placeholder={currencyExponent === 0 ? "0" : "0.00"}
+              min={amountStep}
+              step={amountStep}
               value={amount}
               onChange={(event) => setAmount(event.target.value)}
               required
             />
+
+            <div>
+              <label
+                htmlFor="expense-currency"
+                className="block text-sm font-medium text-text-primary mb-1.5"
+              >
+                Expense currency
+              </label>
+
+              <select
+                id="expense-currency"
+                value={currency}
+                onChange={(event) => {
+                  setCurrency(event.target.value);
+                  setManualRateRequired(false);
+                  setManualFxRate("");
+                  setError("");
+                }}
+                className="w-full px-3.5 py-2.5 text-sm bg-surface border border-border rounded-control outline-none focus:border-accent"
+              >
+                {!CURRENCIES.includes(currency) && (
+                  <option value={currency}>{currency}</option>
+                )}
+
+                {CURRENCIES.map((code) => (
+                  <option key={code} value={code}>
+                    {code}{code === baseCurrency ? " (Group base)" : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
+
+          {currency !== baseCurrency && (
+            <div className="rounded-control bg-surface-muted p-3 space-y-1">
+              <p className="text-sm text-text-secondary">
+                Group base currency: <strong>{baseCurrency}</strong>
+              </p>
+
+              {existingRatePreview && (
+                <p className="text-xs text-text-secondary">
+                  Existing snapshot: 1 {currency} = {existingRatePreview} {baseCurrency}
+                </p>
+              )}
+
+              <p className="text-xs text-text-tertiary">
+                The amount will be converted into {baseCurrency} when the expense is saved.
+              </p>
+            </div>
+          )}
 
           <div>
             <label
@@ -451,9 +528,7 @@ function AddExpensePage() {
                   value={member.user_id || member.id}
                 >
                   {member.name}
-                  {(member.user_id || member.id) === user?.id
-                    ? " (You)"
-                    : ""}
+                  {(member.user_id || member.id) === user?.id ? " (You)" : ""}
                 </option>
               ))}
             </select>
@@ -496,9 +571,7 @@ function AddExpensePage() {
                     : "border-border hover:bg-surface-muted"
                 }`}
               >
-                <p className="text-sm font-medium text-text-primary">
-                  Equally
-                </p>
+                <p className="text-sm font-medium text-text-primary">Equally</p>
                 <p className="text-xs text-text-secondary mt-1">
                   Divide the amount evenly.
                 </p>
@@ -513,9 +586,7 @@ function AddExpensePage() {
                     : "border-border hover:bg-surface-muted"
                 }`}
               >
-                <p className="text-sm font-medium text-text-primary">
-                  Exact amounts
-                </p>
+                <p className="text-sm font-medium text-text-primary">Exact amounts</p>
                 <p className="text-xs text-text-secondary mt-1">
                   Enter each person's share.
                 </p>
@@ -545,10 +616,7 @@ function AddExpensePage() {
                   const selected = participantIds.includes(memberId);
 
                   return (
-                    <div
-                      key={memberId}
-                      className="flex items-center gap-3"
-                    >
+                    <div key={memberId} className="flex items-center gap-3">
                       <input
                         type="checkbox"
                         checked={selected}
@@ -572,9 +640,9 @@ function AddExpensePage() {
                           <Input
                             id={`split-${memberId}`}
                             type="number"
-                            placeholder="0.00"
-                            min="0.01"
-                            step="0.01"
+                            placeholder={currencyExponent === 0 ? "0" : "0.00"}
+                            min={amountStep}
+                            step={amountStep}
                             value={customSplits[memberId] || ""}
                             onChange={(event) =>
                               updateCustomSplit(memberId, event.target.value)
@@ -591,13 +659,12 @@ function AddExpensePage() {
             {splitType === "equal" && participantIds.length > 0 && (
               <div className="mt-5 p-3 bg-surface-muted rounded-control">
                 <p className="text-sm text-text-secondary">
-                  {totalMinor
-                    ? `${formatAmount(Math.floor(totalMinor / participantIds.length))} ${currency} per person approximately`
+                  {amountMinor
+                    ? `${formatCurrency(
+                        Math.floor(amountMinor / participantIds.length),
+                        currency
+                      )} per person approximately`
                     : "Enter the total amount to see the split."}
-                </p>
-
-                <p className="text-xs text-text-tertiary mt-1">
-                  Any remaining paise will be distributed by the backend.
                 </p>
               </div>
             )}
@@ -605,34 +672,62 @@ function AddExpensePage() {
             {splitType === "unequal" && (
               <div className="mt-5 p-3 bg-surface-muted rounded-control">
                 <div className="flex justify-between text-sm">
-                  <span className="text-text-secondary">
-                    Allocated
-                  </span>
-
+                  <span className="text-text-secondary">Allocated</span>
                   <span className="font-medium text-text-primary">
-                    {formatAmount(customTotal)} {currency}
+                    {formatCurrency(customTotal, currency)}
                   </span>
                 </div>
 
                 <div className="flex justify-between text-sm mt-2">
-                  <span className="text-text-secondary">
-                    Remaining
-                  </span>
-
+                  <span className="text-text-secondary">Remaining</span>
                   <span className={`font-medium ${
-                    totalMinor !== null && customTotal === totalMinor
+                    amountMinor !== null && customTotal === amountMinor
                       ? "text-positive"
                       : "text-text-primary"
                   }`}>
-                    {totalMinor !== null
-                      ? formatAmount(totalMinor - customTotal)
-                      : "—"}{" "}
-                    {currency}
+                    {amountMinor !== null
+                      ? formatCurrency(amountMinor - customTotal, currency)
+                      : "—"}
                   </span>
                 </div>
               </div>
             )}
           </div>
+
+          {manualRateRequired && (
+            <div className="border border-border rounded-control p-4 space-y-3">
+              <h2 className="text-sm font-semibold text-text-primary">
+                Manual exchange rate
+              </h2>
+
+              <p className="text-sm text-text-secondary">
+                Enter how many {baseCurrency} equal 1 {currency}.
+              </p>
+
+              <Input
+                id="manual-fx-rate"
+                label={`1 ${currency} = ? ${baseCurrency}`}
+                type="number"
+                min="0.000000000001"
+                step="any"
+                placeholder="Enter exchange rate"
+                value={manualFxRate}
+                onChange={(event) => setManualFxRate(event.target.value)}
+                required
+              />
+
+              {convertedPreview !== null && (
+                <div className="rounded-control bg-surface-muted p-3">
+                  <p className="text-xs text-text-secondary">
+                    Converted expense total
+                  </p>
+                  <p className="text-lg font-semibold text-text-primary mt-1">
+                    {formatCurrency(convertedPreview, baseCurrency)}
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
 
           {error && (
             <p className="text-sm text-negative bg-negative-light rounded-control p-3">
@@ -656,19 +751,16 @@ function AddExpensePage() {
               Cancel
             </Button>
 
-            <Button
-              type="submit"
-              block
-              disabled={isSaving}
-            >
+            <Button type="submit" block disabled={isSaving}>
               {isSaving
                 ? "Saving expense..."
-                : isEditing
-                  ? "Save changes"
-                  : "Save expense"}
+                : manualRateRequired
+                  ? "Save with exchange rate"
+                  : isEditing
+                    ? "Save changes"
+                    : "Save expense"}
             </Button>
           </div>
-
         </form>
       </Card>
     </div>

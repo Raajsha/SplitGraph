@@ -204,8 +204,8 @@ export const getGroupDetails = async (groupId, userId) => {
   };
 };
 
-// Calculate balances for all historical members.
-// Do not filter left_at in the balance query.
+// Calculate balances for all historical members in the group's base currency.
+// Former members remain included so their financial history is preserved.
 export const getGroupBalances = async (groupId, userId) => {
   const membershipResult = await pool.query(
     `SELECT g.base_currency
@@ -222,73 +222,66 @@ export const getGroupBalances = async (groupId, userId) => {
     throw createError("Group not found", 404);
   }
 
-  const baseCurrency = membershipResult.rows[0].base_currency;
+  const baseCurrency = membershipResult.rows[0].base_currency.trim();
 
   const result = await pool.query(
-    `WITH currencies AS (
-       SELECT currency FROM expenses WHERE group_id = $1
-       UNION
-       SELECT currency FROM settlements WHERE group_id = $1
-       UNION
-       SELECT $2::CHAR(3)
-       WHERE NOT EXISTS (
-         SELECT 1 FROM expenses WHERE group_id = $1
-         UNION ALL
-         SELECT 1 FROM settlements WHERE group_id = $1
-       )
-     ),
-     paid AS (
-       SELECT paid_by AS user_id, currency,
-              SUM(amount_minor)::BIGINT AS amount_minor
+    `WITH paid AS (
+       SELECT
+         paid_by AS user_id,
+         SUM(base_amount_minor)::BIGINT AS amount_minor
        FROM expenses
        WHERE group_id = $1
-       GROUP BY paid_by, currency
+       GROUP BY paid_by
      ),
+
      owed AS (
-       SELECT es.user_id, e.currency,
-              SUM(es.amount_minor)::BIGINT AS amount_minor
+       SELECT
+         es.user_id,
+         SUM(es.base_amount_minor)::BIGINT AS amount_minor
        FROM expense_splits es
-       INNER JOIN expenses e ON e.id = es.expense_id
-       WHERE e.group_id = $1
-       GROUP BY es.user_id, e.currency
+       WHERE es.group_id = $1
+       GROUP BY es.user_id
      ),
+
      sent AS (
-       SELECT from_user_id AS user_id, currency,
-              SUM(amount_minor)::BIGINT AS amount_minor
+       SELECT
+         from_user_id AS user_id,
+         SUM(base_amount_minor)::BIGINT AS amount_minor
        FROM settlements
        WHERE group_id = $1
-       GROUP BY from_user_id, currency
+       GROUP BY from_user_id
      ),
+
      received AS (
-       SELECT to_user_id AS user_id, currency,
-              SUM(amount_minor)::BIGINT AS amount_minor
+       SELECT
+         to_user_id AS user_id,
+         SUM(base_amount_minor)::BIGINT AS amount_minor
        FROM settlements
        WHERE group_id = $1
-       GROUP BY to_user_id, currency
+       GROUP BY to_user_id
      )
+
      SELECT
        gm.user_id,
        u.name,
-       c.currency,
+       $2::CHAR(3) AS currency,
        (
          COALESCE(p.amount_minor, 0)
          - COALESCE(o.amount_minor, 0)
          + COALESCE(s.amount_minor, 0)
          - COALESCE(r.amount_minor, 0)
        )::TEXT AS net_balance_minor
+
      FROM group_members gm
      INNER JOIN users u ON u.id = gm.user_id
-     CROSS JOIN currencies c
-     LEFT JOIN paid p
-       ON p.user_id = gm.user_id AND p.currency = c.currency
-     LEFT JOIN owed o
-       ON o.user_id = gm.user_id AND o.currency = c.currency
-     LEFT JOIN sent s
-       ON s.user_id = gm.user_id AND s.currency = c.currency
-     LEFT JOIN received r
-       ON r.user_id = gm.user_id AND r.currency = c.currency
+
+     LEFT JOIN paid p ON p.user_id = gm.user_id
+     LEFT JOIN owed o ON o.user_id = gm.user_id
+     LEFT JOIN sent s ON s.user_id = gm.user_id
+     LEFT JOIN received r ON r.user_id = gm.user_id
+
      WHERE gm.group_id = $1
-     ORDER BY u.name ASC, c.currency ASC`,
+     ORDER BY u.name ASC`,
     [groupId, baseCurrency]
   );
 
