@@ -104,7 +104,7 @@ const getGroupMembership = async (
 };
 
 // Calculate suggested payments using a greedy debt-settlement algorithm.
-const calculateSettlementPlan = (balances) => {
+export const calculateSettlementPlan = (balances) => {
   const balancesByCurrency = new Map();
 
   for (const balance of balances) {
